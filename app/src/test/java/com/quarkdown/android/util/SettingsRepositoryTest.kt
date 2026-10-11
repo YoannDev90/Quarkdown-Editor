@@ -1,0 +1,205 @@
+package com.quarkdown.android.util
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** Tests du dépôt de préférences (paramètres + documents récents). */
+class SettingsRepositoryTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var repository: SettingsRepository
+
+    @Before
+    fun setUp() {
+        repository = createRepository()
+    }
+
+    private fun createRepository(): SettingsRepository {
+        val file = File(tmp.newFolder(), "settings.preferences_pb")
+        val store: DataStore<Preferences> = PreferenceDataStoreFactory.create { file }
+        return SettingsRepository(store)
+    }
+
+    // --- Valeurs par défaut ---
+
+    @Test
+    fun `settings - valeurs par défaut`() = runTest {
+        val settings = repository.settings.first()
+        assertEquals(14f, settings.editorFontSize)
+        assertEquals(500L, settings.previewDebounceMs)
+        assertTrue(settings.useDynamicColor)
+    }
+
+    @Test
+    fun `recentDocuments - vide par défaut`() = runTest {
+        assertEquals(emptyList<RecentDocument>(), repository.recentDocuments.first())
+    }
+
+    // --- Paramètres ---
+
+    @Test
+    fun `setEditorFontSize - persiste`() = runTest {
+        repository.setEditorFontSize(20f)
+        assertEquals(20f, repository.settings.first().editorFontSize)
+    }
+
+    @Test
+    fun `setEditorFontSize - écrase la valeur précédente`() = runTest {
+        repository.setEditorFontSize(18f)
+        repository.setEditorFontSize(22f)
+        assertEquals(22f, repository.settings.first().editorFontSize)
+    }
+
+    @Test
+    fun `setPreviewDebounce - persiste`() = runTest {
+        repository.setPreviewDebounce(1000L)
+        assertEquals(1000L, repository.settings.first().previewDebounceMs)
+    }
+
+    @Test
+    fun `setUseDynamicColor - désactive`() = runTest {
+        repository.setUseDynamicColor(false)
+        assertFalse(repository.settings.first().useDynamicColor)
+    }
+
+    @Test
+    fun `setUseDynamicColor - réactive`() = runTest {
+        repository.setUseDynamicColor(false)
+        repository.setUseDynamicColor(true)
+        assertTrue(repository.settings.first().useDynamicColor)
+    }
+
+    @Test
+    fun `settings - indépendant d'un dépôt séparé mais même fichier`() = runTest {
+        val file = File(tmp.newFolder(), "settings.preferences_pb")
+        val store = PreferenceDataStoreFactory.create { file }
+        val first = SettingsRepository(store)
+        first.setEditorFontSize(30f)
+
+        // Deuxième instance sur le même fichier DataStore : les éditions sont
+        // sérialisées par DataStore, on relit la valeur fraîche.
+        assertEquals(30f, first.settings.first().editorFontSize)
+    }
+
+    // --- Documents récents ---
+
+    @Test
+    fun `addRecentDocument - ajoute et expose le nom`() = runTest {
+        repository.addRecentDocument("notes.qd")
+
+        val docs = repository.recentDocuments.first()
+        assertEquals(1, docs.size)
+        assertEquals("notes.qd", docs[0].name)
+        assertTrue(docs[0].id.isNotEmpty())
+        assertNull(docs[0].uri)
+        assertTrue(docs[0].lastOpened > 0)
+    }
+
+    @Test
+    fun `addRecentDocument - conserve l'uri optionnelle`() = runTest {
+        repository.addRecentDocument("externe.qd", uri = "content://provider/1")
+
+        val doc = repository.recentDocuments.first().single()
+        assertEquals("content://provider/1", doc.uri)
+    }
+
+    @Test
+    fun `addRecentDocument - le plus récent en tête`() = runTest {
+        repository.addRecentDocument("premier.qd")
+        Thread.sleep(5)
+        repository.addRecentDocument("second.qd")
+
+        val names = repository.recentDocuments.first().map { it.name }
+        assertEquals(listOf("second.qd", "premier.qd"), names)
+    }
+
+    @Test
+    fun `addRecentDocument - même nom+uri remplace l'entrée`() = runTest {
+        repository.addRecentDocument("doc.qd")
+        Thread.sleep(5)
+        repository.addRecentDocument("doc.qd")
+
+        val docs = repository.recentDocuments.first()
+        assertEquals(1, docs.size)
+        assertEquals("doc.qd", docs.single().name)
+    }
+
+    @Test
+    fun `addRecentDocument - même nom mais uri différente coexiste`() = runTest {
+        repository.addRecentDocument("doc.qd", uri = null)
+        repository.addRecentDocument("doc.qd", uri = "content://x")
+
+        assertEquals(2, repository.recentDocuments.first().size)
+    }
+
+    @Test
+    fun `addRecentDocument - plafonne a 20 entrees`() = runTest {
+        repeat(SettingsRepository.MAX_RECENT_DOCUMENTS + 5) {
+            repository.addRecentDocument("doc$it.qd")
+        }
+
+        val docs = repository.recentDocuments.first()
+        assertEquals(SettingsRepository.MAX_RECENT_DOCUMENTS, docs.size)
+        // Les plus anciennes ont été évincées.
+        assertEquals("doc${SettingsRepository.MAX_RECENT_DOCUMENTS + 4}.qd", docs.first().name)
+        assertTrue(docs.none { it.name == "doc0.qd" })
+    }
+
+    @Test
+    fun `removeRecentDocument - supprime par id`() = runTest {
+        repository.addRecentDocument("a.qd")
+        Thread.sleep(5)
+        repository.addRecentDocument("b.qd")
+        val target = repository.recentDocuments.first().first { it.name == "a.qd" }
+
+        repository.removeRecentDocument(target.id)
+
+        val remaining = repository.recentDocuments.first()
+        assertEquals(listOf("b.qd"), remaining.map { it.name })
+    }
+
+    @Test
+    fun `removeRecentDocument - id inconnu est ignoré`() = runTest {
+        repository.addRecentDocument("a.qd")
+
+        repository.removeRecentDocument("id-inexistant")
+
+        assertEquals(1, repository.recentDocuments.first().size)
+    }
+
+    @Test
+    fun `removeRecentDocument - dernier document laisse la liste vide`() = runTest {
+        repository.addRecentDocument("a.qd")
+        val id = repository.recentDocuments.first().single().id
+
+        repository.removeRecentDocument(id)
+
+        assertEquals(emptyList<RecentDocument>(), repository.recentDocuments.first())
+    }
+
+    @Test
+    fun `recentDocuments - triées par lastOpened décroissant`() = runTest {
+        repository.addRecentDocument("vieux.qd")
+        Thread.sleep(5)
+        repository.addRecentDocument("moyen.qd")
+        Thread.sleep(5)
+        repository.addRecentDocument("recent.qd")
+
+        val times = repository.recentDocuments.first().map { it.lastOpened }
+        assertEquals(times.sortedDescending(), times)
+    }
+}

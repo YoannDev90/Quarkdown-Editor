@@ -28,24 +28,35 @@ data class AppSettings(
     val useDynamicColor: Boolean = true,
 )
 
-class SettingsRepository(private val context: Context) {
+class SettingsRepository(private val dataStore: DataStore<Preferences>) {
+
+    constructor(context: Context) : this(context.dataStore)
 
     companion object {
         private val KEY_FONT_SIZE = floatPreferencesKey("editor_font_size")
         private val KEY_PREVIEW_DEBOUNCE = longPreferencesKey("preview_debounce_ms")
         private val KEY_DYNAMIC_COLOR = stringPreferencesKey("use_dynamic_color")
         private val KEY_RECENT_DOCS = stringSetPreferencesKey("recent_documents")
+
+        /** Taille de police par défaut de l'éditeur. */
+        const val DEFAULT_FONT_SIZE = 14f
+
+        /** Debounce par défaut de la preview, en millisecondes. */
+        const val DEFAULT_PREVIEW_DEBOUNCE_MS = 500L
+
+        /** Nombre maximal de documents récents conservés. */
+        const val MAX_RECENT_DOCUMENTS = 20
     }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+    val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         AppSettings(
-            editorFontSize = prefs[KEY_FONT_SIZE] ?: 14f,
-            previewDebounceMs = prefs[KEY_PREVIEW_DEBOUNCE] ?: 500L,
+            editorFontSize = prefs[KEY_FONT_SIZE] ?: DEFAULT_FONT_SIZE,
+            previewDebounceMs = prefs[KEY_PREVIEW_DEBOUNCE] ?: DEFAULT_PREVIEW_DEBOUNCE_MS,
             useDynamicColor = prefs[KEY_DYNAMIC_COLOR]?.toBoolean() ?: true,
         )
     }
 
-    val recentDocuments: Flow<List<RecentDocument>> = context.dataStore.data.map { prefs ->
+    val recentDocuments: Flow<List<RecentDocument>> = dataStore.data.map { prefs ->
         prefs[KEY_RECENT_DOCS]
             ?.map { parseRecentDoc(it) }
             ?.sortedByDescending { it.lastOpened }
@@ -53,19 +64,19 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setEditorFontSize(size: Float) {
-        context.dataStore.edit { it[KEY_FONT_SIZE] = size }
+        dataStore.edit { it[KEY_FONT_SIZE] = size }
     }
 
     suspend fun setPreviewDebounce(ms: Long) {
-        context.dataStore.edit { it[KEY_PREVIEW_DEBOUNCE] = ms }
+        dataStore.edit { it[KEY_PREVIEW_DEBOUNCE] = ms }
     }
 
     suspend fun setUseDynamicColor(enabled: Boolean) {
-        context.dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled.toString() }
+        dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled.toString() }
     }
 
     suspend fun addRecentDocument(name: String, uri: String? = null) {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val current = prefs[KEY_RECENT_DOCS]?.map { parseRecentDoc(it) }?.toMutableList() ?: mutableListOf()
             // Remove existing with same name/uri
             current.removeAll { it.name == name && it.uri == uri }
@@ -79,14 +90,14 @@ class SettingsRepository(private val context: Context) {
                     uri = uri,
                 ),
             )
-            // Keep only 20 most recent
-            val trimmed = current.take(20)
+            // Keep only MAX_RECENT_DOCUMENTS most recent
+            val trimmed = current.take(MAX_RECENT_DOCUMENTS)
             prefs[KEY_RECENT_DOCS] = trimmed.map { serializeRecentDoc(it) }.toSet()
         }
     }
 
     suspend fun removeRecentDocument(id: String) {
-        context.dataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             val current = prefs[KEY_RECENT_DOCS]?.map { parseRecentDoc(it) } ?: emptyList()
             val filtered = current.filter { it.id != id }
             prefs[KEY_RECENT_DOCS] = filtered.map { serializeRecentDoc(it) }.toSet()

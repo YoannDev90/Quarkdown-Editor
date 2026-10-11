@@ -58,6 +58,13 @@ android {
         compose = true
     }
 
+    testOptions {
+        unitTests {
+            // Assets (html-runtime, qd-docs, demo) accessibles aux tests Robolectric.
+            isIncludeAndroidResources = true
+        }
+    }
+
     // Les jars Quarkdown embarquent des META-INF de licence identiques en chemin
     // mais différents en contenu : sans exclusion, mergeDebugJavaResource échoue.
     packaging {
@@ -97,4 +104,9 @@ dependencies {
     implementation(libs.ktreesitter.android)
 
     implementation(quarkdownJars)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

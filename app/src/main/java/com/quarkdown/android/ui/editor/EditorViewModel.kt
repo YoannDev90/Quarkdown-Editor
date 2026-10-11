@@ -37,7 +37,10 @@ private fun seedDemoIfNeeded(application: Application, documentFile: File) {
         if (documentFile.exists() && documentFile.length() > 0) return
         val directory = documentFile.parentFile ?: return
         for (assetPath in DEMO_ASSETS) {
-            val target = File(directory, assetPath.substringAfterLast('/'))
+            // Le `.qd` devient le document édité ; les compagnons gardent leur
+            // nom (le demo les référence par chemin relatif : demo.txt…).
+            val target = File(directory, documentFile.name.takeIf { assetPath.endsWith(".qd") }
+                ?: assetPath.substringAfterLast('/'))
             application.assets.open(assetPath).use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }

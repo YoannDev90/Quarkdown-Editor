@@ -35,6 +35,17 @@ private const val REQUEST_TIMEOUT_MS = 3_000L
 /** Déclencheurs déclarés par Quarkdown (`.`, `:`, `{`) + `[` du sous-plan. */
 private val TRIGGER_CHARS = charArrayOf('.', ':', '{', '[')
 
+/**
+ * Une complétion se déclenche quand on vient d'insérer un caractère déclencheur.
+ * Retourne le caractère inséré, ou null si l'édition n'est pas un déclencheur.
+ */
+internal fun insertedTrigger(previous: String?, current: String): Char? {
+    if (previous == null || current.length != previous.length + 1) return null
+    if (!current.startsWith(previous)) return null
+    val inserted = current[previous.length]
+    return inserted.takeIf { it in TRIGGER_CHARS }
+}
+
 /** Liste de complétion à afficher, ancrée à l'offset curseur de la requête. */
 data class CompletionPopup(val items: List<CompletionItem>, val offset: Int)
 
@@ -174,14 +185,6 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
             null
         }
         _completions.value = items?.takeIf { it.isNotEmpty() }?.let { CompletionPopup(it, value.selection.end) }
-    }
-
-    /** Une complétion se déclenche quand on vient d'insérer un caractère déclencheur. */
-    private fun insertedTrigger(previous: String?, current: String): Char? {
-        if (previous == null || current.length != previous.length + 1) return null
-        if (!current.startsWith(previous)) return null
-        val inserted = current[previous.length]
-        return inserted.takeIf { it in TRIGGER_CHARS }
     }
 
     override fun onCleared() {
