@@ -23,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -292,6 +291,9 @@ fun LspStatusBar(
 /**
  * Applique un [CompletionItem] au texte courant : `textEdit`/`InsertReplaceEdit`
  * si le serveur en fournit un, sinon remplacement du mot avant le curseur.
+ *
+ * Les placeholders de snippet `${1:def}` sont remplacés par leur texte par défaut,
+ * et le premier est sélectionné pour que la saisie le remplace.
  */
 fun applyCompletion(value: TextFieldValue, item: CompletionItem): TextFieldValue {
     val text = value.text
@@ -299,10 +301,18 @@ fun applyCompletion(value: TextFieldValue, item: CompletionItem): TextFieldValue
     val (rawStart, rawEnd) = completionRange(item, text, cursor)
     val start = rawStart.coerceIn(0, text.length)
     val end = rawEnd.coerceIn(start, text.length)
-    val insertion = completionInsertText(item)
-    val replaced = text.substring(0, start) + insertion + text.substring(end)
-    val newCursor = start + insertion.length
-    return TextFieldValue(text = replaced, selection = TextRange(newCursor, newCursor))
+    val insertion = completionInsertion(item)
+    val replaced = text.substring(0, start) + insertion.text + text.substring(end)
+
+    val placeholderOffset = insertion.placeholderOffset
+    val selection = if (placeholderOffset < 0) {
+        TextRange(start + insertion.text.length)
+    } else {
+        val from = start + placeholderOffset
+        val to = from + insertion.placeholderLength
+        if (from == to) TextRange(from) else TextRange(from, to)
+    }
+    return TextFieldValue(text = replaced, selection = selection)
 }
 
 private fun completionRange(item: CompletionItem, text: String, cursor: Int): Pair<Int, Int> {
@@ -334,7 +344,17 @@ private fun wordRange(text: String, cursor: Int): Pair<Int, Int> {
 
 private fun Char.isCompletionWordChar(): Boolean = isLetterOrDigit() || this == '_' || this == '-'
 
-private fun completionInsertText(item: CompletionItem): String {
+/**
+ * Insertion calculée : texte définitif, plus offset/longueur du premier
+ * placeholder de snippet à sélectionner (`-1` si aucun).
+ */
+private data class Insertion(
+    val text: String,
+    val placeholderOffset: Int = -1,
+    val placeholderLength: Int = 0,
+)
+
+private fun completionInsertion(item: CompletionItem): Insertion {
     val edit: Either<TextEdit, InsertReplaceEdit>? = item.textEdit
     val raw = when {
         edit != null && edit.isLeft -> edit.left?.newText
@@ -342,10 +362,31 @@ private fun completionInsertText(item: CompletionItem): String {
         else -> item.insertText
     } ?: item.label ?: ""
 
-    return if (item.insertTextFormat == InsertTextFormat.Snippet) stripSnippet(raw) else raw
+    return if (item.insertTextFormat == InsertTextFormat.Snippet) stripSnippet(raw)
+    else Insertion(raw)
 }
 
 private val SNIPPET_PLACEHOLDER = Regex("""\$\{(\d+)(?::([^}]*))?\}|\$(\d+)""")
 
-private fun stripSnippet(text: String): String =
-    SNIPPET_PLACEHOLDER.replace(text) { match -> match.groups[2]?.value.orEmpty() }
+/**
+ * Remplace les placeholders `${1:def}` par leur texte par défaut et retient la
+ * position du premier, que l'on sélectionne après insertion pour la saisie.
+ */
+private fun stripSnippet(text: String): Insertion {
+    val out = StringBuilder()
+    var placeholderOffset = -1
+    var placeholderLength = 0
+    var cursor = 0
+    for (match in SNIPPET_PLACEHOLDER.findAll(text)) {
+        out.append(text, cursor, match.range.first)
+        val default = match.groups[2]?.value.orEmpty()
+        if (placeholderOffset < 0) {
+            placeholderOffset = out.length
+            placeholderLength = default.length
+        }
+        out.append(default)
+        cursor = match.range.last + 1
+    }
+    out.append(text, cursor, text.length)
+    return Insertion(out.toString(), placeholderOffset, placeholderLength)
+}

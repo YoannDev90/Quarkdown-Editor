@@ -151,7 +151,26 @@ class QdCompiler(
         }
     }
 
-    private fun describe(error: Throwable): String = when (error) {
+    private fun describe(error: Throwable): String {
+        // TEMP DEBUG
+        var t: Throwable? = error
+        while (t != null) {
+            android.util.Log.e("QdDebug", "cause=${t::class.java.name} msg=${t.message}", t)
+            if (t is java.util.regex.PatternSyntaxException) {
+                android.util.Log.e(
+                    "QdDebug",
+                    "PATTERN len=${t.pattern?.length} idx=${t.index} desc=${t.description}",
+                )
+                val p = t.pattern ?: ""
+                val i = t.index ?: 0
+                android.util.Log.e(
+                    "QdDebug",
+                    "CTX: " + p.substring(maxOf(0, i - 200), minOf(p.length, i + 100)),
+                )
+            }
+            t = t.cause
+        }
+        return when (error) {
         is FunctionCallRuntimeException -> describe(error.cause ?: error)
         is PipelineException -> "Erreur Quarkdown : ${detail(error)}"
         is NoClassDefFoundError -> "Fonction indisponible sur Android : " +
@@ -162,6 +181,7 @@ class QdCompiler(
         is StackOverflowError -> "Document trop imbriqué : réduisez la profondeur des fonctions."
         is OutOfMemoryError -> "Mémoire insuffisante pour compiler ce document."
         else -> "Échec de la compilation : ${detail(error)}"
+        }
     }
 
     private fun detail(error: Throwable): String =
