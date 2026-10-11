@@ -21,9 +21,36 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Assets du document de démonstration emballé dans l'APK (chemins relatifs à `documents/`). */
+private val DEMO_ASSETS = listOf("demo/demo.qd", "demo/demo.txt", "demo/demo.csv", "demo/demo.bib")
+
+private val demoSeedLock = Any()
+
+/**
+ * Installe `assets/demo/demo.qd` (+ fichiers compagnons) comme document par défaut,
+ * si aucun document n'existe encore (ou s'il est vide). Les fichiers sont extraits
+ * côte à côte dans `filesDir/documents/` pour que les chemins relatifs du demo
+ * (`.read`, `.csv`, `.bibliography`) restent valides.
+ */
+private fun seedDemoIfNeeded(application: Application, documentFile: File) {
+    synchronized(demoSeedLock) {
+        if (documentFile.exists() && documentFile.length() > 0) return
+        val directory = documentFile.parentFile ?: return
+        for (assetPath in DEMO_ASSETS) {
+            val target = File(directory, assetPath.substringAfterLast('/'))
+            application.assets.open(assetPath).use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+    }
+}
+
 /** Document édité par défaut (partagé avec le LSP pour l'URI du texte). */
 internal fun documentFileOf(application: Application): File =
-    File(application.filesDir, "documents").apply { mkdirs() }.let { File(it, "document.qd") }
+    File(application.filesDir, "documents")
+        .apply { mkdirs() }
+        .let { File(it, "document.qd") }
+        .also { seedDemoIfNeeded(application, it) }
 
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
 
