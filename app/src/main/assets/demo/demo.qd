@@ -10,7 +10,7 @@
     - typesetting
 
 .theme {paperwhite} layout:{latex}
-.pageformat size:{A4} margin:{2cm 2.5cm}
+.pageformat size:{a4} margin:{2cm 2.5cm}
 .autopagebreak maxdepth:{1}
 .numbering
     - headings: 1.1
