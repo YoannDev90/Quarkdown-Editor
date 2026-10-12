@@ -3,6 +3,9 @@
 build/
 !gradle/wrapper/gradle-wrapper.jar
 
+# Quarkdown (source clonée par settings.gradle.kts)
+quarkdown-src/
+
 # Android / NDK
 local.properties
 .cxx/

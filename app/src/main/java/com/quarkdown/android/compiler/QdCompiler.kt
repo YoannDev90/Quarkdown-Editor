@@ -2,6 +2,8 @@ package com.quarkdown.android.compiler
 
 import android.content.Context
 import com.quarkdown.core.context.Context as QdContext
+import com.quarkdown.core.filesystem.DiskFileSystem
+import com.quarkdown.core.filesystem.toFsEntry
 import com.quarkdown.core.flavor.RendererFactory
 import com.quarkdown.core.flavor.quarkdown.QuarkdownFlavor
 import com.quarkdown.core.function.error.FunctionCallRuntimeException
@@ -56,12 +58,11 @@ class QdCompiler(
     /** Sous-arbre HTML de l'installation : `<install>/lib/html`. */
     private val htmlResourcesDir = File(installLibDir, "html")
 
-    private val installLayout = InstallLayout(InstallLayoutDirectory(installLibDir))
+    private val installLayout = InstallLayout(InstallLayoutDirectory(installLibDir.toFsEntry()))
 
     suspend fun compileToHtml(source: String, outDir: File): File =
         withContext(Dispatchers.IO) {
             try {
-                IcuRegexCompat.install()
                 ensureRuntimeInstalled()
                 currentCoroutineContext().ensureActive()
 
@@ -96,7 +97,7 @@ class QdCompiler(
         val options = PipelineOptions(
             // Détermine le dossier de sortie : `<outDir>/<resourceName>/index.html`.
             resourceName = OUTPUT_RESOURCE_NAME,
-            workingDirectory = workingDirectory,
+            fileSystem = DiskFileSystem(workingDirectory),
             enableMediaStorage = true,
             // Active le liage symbolique des dépendances (thèmes, librairies tiers)
             // au lieu d'une copie complète à chaque compilation.

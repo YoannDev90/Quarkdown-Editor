@@ -3,18 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Jars Quarkdown copiés manuellement dans app/libs (pas sur Maven Central)
-val quarkdownJars: FileTree = fileTree("libs") {
-    include("*.jar")
-}
-
-// ktreesitter-android déclare kotlinx-serialization 1.7.3 sans l'utiliser dans son bytecode :
-// on exclut le module Maven pour garder la 1.11.0 embarquée dans les jars Quarkdown.
-configurations.configureEach {
-    exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-serialization-core")
-    exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-serialization-core-jvm")
-}
-
 android {
     namespace = "com.quarkdown.android"
     compileSdk = 37
@@ -103,7 +91,19 @@ dependencies {
 
     implementation(libs.ktreesitter.android)
 
-    implementation(quarkdownJars)
+    // Quarkdown : source via includeBuild (settings.gradle.kts), pas de jars dans libs/.
+    implementation("com.quarkdown:quarkdown-core")
+    implementation("com.quarkdown:quarkdown-stdlib")
+    implementation("com.quarkdown:quarkdown-html")
+    implementation("com.quarkdown:quarkdown-lsp")
+    implementation("com.quarkdown:quarkdown-install-layout-navigator")
+    implementation("com.quarkdown:quarkdown-markdown")
+    implementation("com.quarkdown:quarkdown-plaintext")
+    implementation("com.quarkdown:quarkdown-template")
+    implementation("com.quarkdown:quarkdown-interaction")
+    implementation("com.quarkdown:quarkdown-quarkdoc-reader")
+    // lsp4j n'est pas exposé en api par quarkdown-lsp (implementation).
+    implementation("org.eclipse.lsp4j:org.eclipse.lsp4j:1.0.0")
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
