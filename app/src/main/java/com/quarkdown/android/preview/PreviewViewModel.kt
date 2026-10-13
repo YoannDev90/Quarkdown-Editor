@@ -31,7 +31,7 @@ sealed interface PreviewState {
     data object Loading : PreviewState
 
     /** Contenu compilé, à charger dans la WebView. [version] change à chaque compilation. */
-    data class Content(val url: String, val version: Long) : PreviewState
+    data class Content(val url: String, val version: Long, val htmlFile: File) : PreviewState
 
     /** Échec de la compilation, avec message utilisateur. */
     data class Error(val message: String) : PreviewState
@@ -121,7 +121,7 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
                 val html = compiler.compileToHtml(text, outDir)
                 if (current != generation) return
                 lastCompiledText = text
-                _state.value = PreviewState.Content("file://${html.absolutePath}", current)
+                _state.value = PreviewState.Content("file://${html.absolutePath}", current, html)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: QdCompilationException) {

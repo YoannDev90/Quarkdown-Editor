@@ -3,29 +3,50 @@ package com.quarkdown.android.preview
 import android.content.Context
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
+import com.quarkdown.android.export.HtmlExportException
+import com.quarkdown.android.export.HtmlExporter
+import com.quarkdown.android.export.PdfExportException
+import com.quarkdown.android.export.PdfExporter
+import kotlinx.coroutines.launch
 
 /**
  * Affiche la compilation Quarkdown dans une WebView.
@@ -42,6 +63,29 @@ fun PreviewScreen(
 ) {
     val content = state as? PreviewState.Content
     var loadedVersion by remember { mutableLongStateOf(-1L) }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // Choix de l'emplacement de sauvegarde du PDF (SAF), déclaré hors des callbacks
+    // pour rester au niveau composition.
+    val pdfLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        val file = content?.htmlFile
+        if (uri != null && file != null) {
+            scope.launch {
+                runCatching { PdfExporter(context).exportPdf(file, uri) }
+                    .onSuccess {
+                        Toast.makeText(context, "PDF enregistré.", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure { e ->
+                        val message = (e as? PdfExportException)?.userMessage
+                            ?: "Échec de l'export PDF : ${e.message ?: e}"
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -117,6 +161,82 @@ fun PreviewScreen(
             }
 
             is PreviewState.Content -> Unit
+        }
+
+        ExportToolbar(
+            enabled = content != null,
+            onShare = {
+                val file = content?.htmlFile ?: return@ExportToolbar
+                scope.launch {
+                    runCatching { HtmlExporter(context).shareHtml(file) }
+                        .onFailure { e ->
+                            val message = (e as? HtmlExportException)?.userMessage
+                                ?: "Échec du partage : ${e.message ?: e}"
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                }
+            },
+            onExportPdf = {
+                if (content == null) return@ExportToolbar
+                pdfLauncher.launch("quarkdown.pdf")
+            },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .zIndex(10f),
+        )
+    }
+}
+
+/**
+ * Barre d'outils d'export de l'aperçu : partage HTML et export PDF.
+ *
+ * Les boutons sont désactivés tant qu'aucun document n'est compilé.
+ */
+@Composable
+private fun ExportToolbar(
+    enabled: Boolean,
+    onShare: () -> Unit,
+    onExportPdf: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        tonalElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onShare,
+                enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Partager",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            TextButton(
+                onClick = onExportPdf,
+                enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Text(
+                    text = "PDF",
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
         }
     }
 }
