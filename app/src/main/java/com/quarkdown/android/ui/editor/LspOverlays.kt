@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,20 +37,24 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.quarkdown.android.lsp.QdLanguageService
 import com.quarkdown.android.lsp.documentationText
 import kotlinx.coroutines.withTimeoutOrNull
 import org.eclipse.lsp4j.CompletionItem
 import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DiagnosticSeverity
+import org.eclipse.lsp4j.DocumentSymbol
 import org.eclipse.lsp4j.InsertReplaceEdit
 import org.eclipse.lsp4j.InsertTextFormat
+import org.eclipse.lsp4j.SymbolKind
 import org.eclipse.lsp4j.TextEdit
 import org.eclipse.lsp4j.jsonrpc.messages.Either
 
 /*
  * Couches LSP de l'éditeur : transformation de diagnostic, popup de complétion,
- * carte de hover et barre d'état. Volontairement isolées de EditorScreen.
+ * carte de hover, popups de navigation (définition / symboles) et barre d'état.
+ * Volontairement isolées de EditorScreen.
  */
 
 /** Compose n'expose pas de soulignement ondulé : soulignement plein teinté par sévérité. */
@@ -242,13 +247,22 @@ fun HoverCard(
     }
 }
 
-/** Barre d'état LSP : état du serveur, compteur de diagnostics, hover manuel. */
+/**
+ * Barre d'état LSP : état du serveur, compteur de diagnostics, hover manuel,
+ * et (optionnels) go-to-definition + liste de symboles.
+ *
+ * [onDefinition] et [onSymbols] sont nullables : les boutons correspondants
+ * ne s'affichent que si le call site les fournit, ce qui garde compatibles
+ * les écrans qui ne les ont pas encore branchés.
+ */
 @Composable
 fun LspStatusBar(
     ready: Boolean,
     diagnosticCount: Int,
     notice: String?,
     onHover: () -> Unit,
+    onDefinition: (() -> Unit)? = null,
+    onSymbols: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -284,9 +298,138 @@ fun LspStatusBar(
                 Spacer(modifier = Modifier.weight(1f))
             }
             TextButton(onClick = onHover, enabled = ready) { Text("Hover") }
+            if (onDefinition != null) {
+                TextButton(onClick = onDefinition, enabled = ready) { Text("Définition") }
+            }
+            if (onSymbols != null) {
+                TextButton(onClick = onSymbols, enabled = ready) { Text("Symboles") }
+            }
         }
     }
 }
+
+/**
+ * Popup de choix quand le go-to-definition trouve plusieurs cibles.
+ * Chaque entrée affiche le libellé précalculé ([DefinitionChoice.label]).
+ */
+@Composable
+fun DefinitionChoicePopup(
+    choices: List<DefinitionChoice>,
+    onSelected: (DefinitionChoice) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            tonalElevation = 8.dp,
+            shadowElevation = 6.dp,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Column {
+                Text(
+                    text = "Aller à la définition",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+                HorizontalDivider()
+                LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
+                    items(choices.size) { index ->
+                        val choice = choices[index]
+                        Text(
+                            text = choice.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelected(choice) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                        if (index < choices.lastIndex) HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Popup listant les symboles du document (titres `#` + commandes `.`),
+ * pour naviguer en un tap vers la ligne cible.
+ */
+@Composable
+fun SymbolsPopup(
+    symbols: List<DocumentSymbol>,
+    onSelected: (DocumentSymbol) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            tonalElevation = 8.dp,
+            shadowElevation = 6.dp,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Column {
+                Text(
+                    text = "Symboles",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+                HorizontalDivider()
+                if (symbols.isEmpty()) {
+                    Text(
+                        text = "Aucun symbole",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                        items(symbols.size) { index ->
+                            val symbol = symbols[index]
+                            val line = (symbol.selectionRange?.start?.line
+                                ?: symbol.range?.start?.line ?: 0) + 1
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelected(symbol) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = symbolIcon(symbol),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = symbol.name.orEmpty(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "L$line",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (index < symbols.lastIndex) HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Préfixe par type de symbole : `#` pour un titre, `.` pour une commande. */
+private fun symbolIcon(symbol: DocumentSymbol): String =
+    if (symbol.kind == SymbolKind.Function) "." else "#"
 
 /**
  * Applique un [CompletionItem] au texte courant : `textEdit`/`InsertReplaceEdit`

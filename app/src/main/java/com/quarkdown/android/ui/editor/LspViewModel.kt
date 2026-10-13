@@ -3,10 +3,12 @@ package com.quarkdown.android.ui.editor
 import android.app.Application
 import android.net.Uri
 import android.util.Log
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.quarkdown.android.lsp.DocInstaller
+import com.quarkdown.android.lsp.DocumentNavigator
 import com.quarkdown.android.lsp.QdLanguageService
 import com.quarkdown.android.lsp.contentText
 import java.io.File
@@ -24,6 +26,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.eclipse.lsp4j.CompletionItem
 import org.eclipse.lsp4j.Diagnostic
+import org.eclipse.lsp4j.DocumentSymbol
+import org.eclipse.lsp4j.Location
+import org.eclipse.lsp4j.Position
 
 private const val TAG = "QdLspVm"
 
@@ -31,6 +36,9 @@ private const val TAG = "QdLspVm"
 private const val DID_CHANGE_DEBOUNCE_MS = 300L
 
 private const val REQUEST_TIMEOUT_MS = 3_000L
+
+/** Longueur maximale de l'aperçu de ligne dans un libellé de définition. */
+private const val LABEL_SNIPPET_MAX = 40
 
 /** Déclencheurs déclarés par Quarkdown (`.`, `:`, `{`) + `[` du sous-plan. */
 private val TRIGGER_CHARS = charArrayOf('.', ':', '{', '[')
@@ -53,8 +61,14 @@ data class CompletionPopup(val items: List<CompletionItem>, val offset: Int)
 data class HoverPopup(val content: String, val offset: Int)
 
 /**
+ * Cible de go-to-definition parmi plusieurs, avec un libellé prêt à afficher
+ * (`Ligne N : aperçu`). [location] porte l'URI + la range LSP cible.
+ */
+data class DefinitionChoice(val label: String, val location: Location)
+
+/**
  * Orchestre le LSP embarqué : ouverture du document, `didChange` debouncé,
- * requêtes completion/hover et état des diagnostics.
+ * requêtes completion/hover/definition/symbols et état des diagnostics.
  */
 @OptIn(FlowPreview::class)
 class LspViewModel(private val application: Application) : AndroidViewModel(application) {
@@ -87,6 +101,27 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
 
     private val _ready = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = _ready.asStateFlow()
+
+    /**
+     * Navigation demandée (go-to-definition / symbole) : l'éditeur doit appliquer
+     * cette valeur à l'`BasicTextField` (texte inchangé + nouvelle sélection) puis
+     * appeler [clearNavigation]. `EditorViewModel.onValueChange` notifie le LSP
+     * en écho, sans `didChange` inutile (texte identique).
+     */
+    private val _navigation = MutableStateFlow<TextFieldValue?>(null)
+    val navigation: StateFlow<TextFieldValue?> = _navigation.asStateFlow()
+
+    /** Plusieurs définitions trouvées : choix à afficher, null sinon. */
+    private val _definitionChoices = MutableStateFlow<List<DefinitionChoice>?>(null)
+    val definitionChoices: StateFlow<List<DefinitionChoice>?> = _definitionChoices.asStateFlow()
+
+    /** Symboles du document (`textDocument/documentSymbol`). */
+    private val _symbols = MutableStateFlow<List<DocumentSymbol>>(emptyList())
+    val symbols: StateFlow<List<DocumentSymbol>> = _symbols.asStateFlow()
+
+    /** True tant que la popup de symboles doit rester affichée. */
+    private val _symbolsVisible = MutableStateFlow(false)
+    val symbolsVisible: StateFlow<Boolean> = _symbolsVisible.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -147,6 +182,131 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
 
     fun dismissHover() {
         _hover.value = null
+    }
+
+    /**
+     * Go-to-definition à la position LSP [position].
+     *
+     * Interroge d'abord le serveur (`textDocument/definition`) ; s'il ne répond
+     * rien (non implémenté en v2.6.4), bascule sur le repli client intra-document
+     * ([DocumentNavigator.definitions] : ancres `](#id)` → titres, appel de
+     * fonction → autres occurrences). Seules les cibles du document courant sont
+     * retournées ; une cible externe déclenche un notice.
+     */
+    suspend fun goToDefinition(position: Position): List<Location> {
+        val text = latestValue?.text.orEmpty()
+        val svc = service
+        if (svc != null) push(svc, text)
+        val serverLocations = if (svc == null) {
+            emptyList()
+        } else {
+            runCatching {
+                svc.definition(position.line, position.character)
+                    .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            }.getOrElse {
+                if (it !is CancellationException) Log.d(TAG, "definition échouée", it)
+                emptyList()
+            }
+        }
+        val sameDocument = serverLocations.filter { it.uri == documentUri }
+        if (sameDocument.isNotEmpty()) return sameDocument
+        if (serverLocations.isNotEmpty()) {
+            _notice.value = "Fichier externe non supporté"
+            return emptyList()
+        }
+        val offset = QdLanguageService.offsetAt(text, position.line, position.character)
+        return DocumentNavigator.definitions(text, documentUri, offset)
+    }
+
+    /** Symboles du document : serveur d'abord, puis repli [DocumentNavigator.symbols]. */
+    suspend fun documentSymbols(): List<DocumentSymbol> {
+        val text = latestValue?.text.orEmpty()
+        val svc = service
+        if (svc != null) push(svc, text)
+        val serverSymbols = if (svc == null) {
+            emptyList()
+        } else {
+            runCatching {
+                svc.documentSymbols().get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            }.getOrElse {
+                if (it !is CancellationException) Log.d(TAG, "documentSymbol échoué", it)
+                emptyList()
+            }
+        }
+        return serverSymbols.ifEmpty { DocumentNavigator.symbols(text) }
+    }
+
+    /** Bouton « Définition » : une cible → navigation directe, plusieurs → choix. */
+    fun requestDefinition(value: TextFieldValue) {
+        latestValue = value
+        viewModelScope.launch(Dispatchers.IO) {
+            _definitionChoices.value = null
+            val position = QdLanguageService.positionAt(value.text, value.selection.end)
+            val locations = goToDefinition(position)
+            when (locations.size) {
+                0 -> if (_notice.value == null) _notice.value = "Aucune définition trouvée"
+                1 -> navigateTo(value.text, locations.first())
+                else -> _definitionChoices.value =
+                    locations.map { DefinitionChoice(definitionLabel(value.text, it), it) }
+            }
+        }
+    }
+
+    /** Sélection dans la popup de choix de définition : navigation directe. */
+    fun selectDefinition(choice: DefinitionChoice) {
+        _definitionChoices.value = null
+        val text = latestValue?.text ?: return
+        navigateTo(text, choice.location)
+    }
+
+    fun dismissDefinitionChoices() {
+        _definitionChoices.value = null
+    }
+
+    /** Bouton « Symboles » : charge les symboles puis rend la popup visible. */
+    fun requestSymbols() {
+        val text = latestValue?.text ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            _symbols.value = documentSymbols()
+            _symbolsVisible.value = true
+        }
+    }
+
+    /** Clic sur un symbole : masque la popup et place le curseur sur sa sélection. */
+    fun navigateToSymbol(symbol: DocumentSymbol) {
+        _symbolsVisible.value = false
+        val text = latestValue?.text ?: return
+        val start = symbol.selectionRange?.start ?: symbol.range?.start ?: return
+        navigateToOffset(text, QdLanguageService.offsetAt(text, start.line, start.character))
+    }
+
+    fun dismissSymbols() {
+        _symbolsVisible.value = false
+    }
+
+    /** À appeler par l'éditeur une fois [_navigation] appliqué. */
+    fun clearNavigation() {
+        _navigation.value = null
+    }
+
+    /** Place le curseur à l'offset de démarrage de [location] (même document). */
+    private fun navigateTo(text: String, location: Location) {
+        val range = location.range ?: return
+        navigateToOffset(text, QdLanguageService.offsetAt(text, range.start.line, range.start.character))
+    }
+
+    private fun navigateToOffset(text: String, offset: Int) {
+        _navigation.value = TextFieldValue(text = text, selection = TextRange(offset))
+    }
+
+    /** Libellé d'une cible de définition : `Ligne N : aperçu de la ligne`. */
+    private fun definitionLabel(text: String, location: Location): String {
+        val line = location.range?.start?.line ?: 0
+        val lineText = text.lineSequence().elementAtOrNull(line)?.trim().orEmpty()
+        val snippet = lineText.take(LABEL_SNIPPET_MAX).let {
+            if (lineText.length > LABEL_SNIPPET_MAX) "$it…" else it
+        }
+        return if (snippet.isEmpty()) "Ligne ${line + 1}" else "Ligne ${line + 1} : $snippet"
     }
 
     fun clearNotice() {

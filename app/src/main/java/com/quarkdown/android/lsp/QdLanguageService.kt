@@ -17,13 +17,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.eclipse.lsp4j.CompletionItem
 import org.eclipse.lsp4j.CompletionParams
+import org.eclipse.lsp4j.DefinitionParams
 import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DidChangeTextDocumentParams
 import org.eclipse.lsp4j.DidCloseTextDocumentParams
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
+import org.eclipse.lsp4j.DocumentSymbol
+import org.eclipse.lsp4j.DocumentSymbolParams
 import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.HoverParams
 import org.eclipse.lsp4j.InitializeParams
+import org.eclipse.lsp4j.Location
 import org.eclipse.lsp4j.MarkedString
 import org.eclipse.lsp4j.MarkupContent
 import org.eclipse.lsp4j.MessageActionItem
@@ -184,6 +188,54 @@ class QdLanguageService internal constructor(
         val params = HoverParams(TextDocumentIdentifier(documentUri), Position(line, character))
         return server.textDocumentService.hover(params)
             ?: CompletableFuture.completedFuture(null)
+    }
+
+    /**
+     * `textDocument/definition`.
+     *
+     * Le serveur Quarkdown embarqué (v2.6.4) ne l'implémente pas : la méthode
+     * par défaut de lsp4j lèvent `UnsupportedOperationException` de façon
+     * **synchrone** (appel in-process, pas de dispatch JSON-RPC) — d'où le
+     * `runCatching` sur l'invocation elle-même. Résultat : liste vide, jamais
+     * d'erreur. Le repli client vit dans [DocumentNavigator].
+     */
+    fun definition(line: Int, character: Int): CompletableFuture<List<Location>> {
+        val params = DefinitionParams(TextDocumentIdentifier(documentUri), Position(line, character))
+        val future = runCatching { server.textDocumentService.definition(params) }.getOrNull()
+            ?: return CompletableFuture.completedFuture(emptyList())
+        return future.thenApply { either ->
+            when {
+                either == null -> emptyList()
+                either.isLeft -> either.left?.toList() ?: emptyList()
+                // LocationLink → Location équivalent (cible sélectionnable).
+                else -> either.right?.map { link ->
+                    Location(link.targetUri, link.targetSelectionRange ?: link.targetRange)
+                } ?: emptyList()
+            }
+        }
+    }
+
+    /**
+     * `textDocument/documentSymbol`.
+     *
+     * Même garde que [definition] : le serveur ne l'implémente pas, la méthode
+     * par défaut lsp4j lèverait `UnsupportedOperationException` de façon
+     * synchrone. Seuls les `DocumentSymbol` (et non `SymbolInformation`) sont
+     * conservés ; le serveur n'en émet de toute façon aucun aujourd'hui.
+     */
+    fun documentSymbols(): CompletableFuture<List<DocumentSymbol>> {
+        val params = DocumentSymbolParams(TextDocumentIdentifier(documentUri))
+        val future = runCatching { server.textDocumentService.documentSymbol(params) }.getOrNull()
+            ?: return CompletableFuture.completedFuture(emptyList())
+        return future.thenApply { list ->
+            list?.mapNotNull { either ->
+                when {
+                    either == null -> null
+                    either.isRight -> either.right
+                    else -> null
+                }
+            } ?: emptyList()
+        }
     }
 
     fun shutdown() {
