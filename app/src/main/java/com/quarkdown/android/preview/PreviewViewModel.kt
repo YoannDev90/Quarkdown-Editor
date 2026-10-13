@@ -108,7 +108,11 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         if (!force && text == lastCompiledText && _state.value is PreviewState.Content) return
 
         val current = ++generation
-        _state.value = PreviewState.Loading
+        // Ne repasse par Loading que si rien n'est déjà affiché : pendant une
+        // recompilation, l'ancien contenu reste visible (pas de flash du spinner).
+        if (_state.value !is PreviewState.Content) {
+            _state.value = PreviewState.Loading
+        }
 
         compileMutex.withLock {
             // Une compilation annulée abandonne ici, avant d'écrire un résultat périmé.

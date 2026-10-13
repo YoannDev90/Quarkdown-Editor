@@ -2,11 +2,15 @@ package com.quarkdown.android.preview
 
 import android.content.Context
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,6 +38,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 fun PreviewScreen(
     state: PreviewState,
     modifier: Modifier = Modifier,
+    scrollMemory: PreviewScrollMemory = remember { PreviewScrollMemory() },
 ) {
     val content = state as? PreviewState.Content
     var loadedVersion by remember { mutableLongStateOf(-1L) }
@@ -41,16 +46,27 @@ fun PreviewScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = { context -> createWebView(context) },
+            factory = { context -> createWebView(context, scrollMemory) },
             update = { webView ->
                 if (content != null && loadedVersion != content.version) {
+                    // Mémorise le scroll de la page affichée avant de recharger,
+                    // pour le restaurer une fois la nouvelle version rendue.
+                    if (loadedVersion != -1L) {
+                        scrollMemory.x = webView.scrollX
+                        scrollMemory.y = webView.scrollY
+                    }
                     loadedVersion = content.version
                     webView.loadUrl(content.url)
                 }
+            },
+            onRelease = { webView ->
+                scrollMemory.x = webView.scrollX
+                scrollMemory.y = webView.scrollY
             },
         )
 
@@ -63,19 +79,23 @@ fun PreviewScreen(
                 )
             }
 
-            PreviewState.Loading -> CenteredOverlay {
-                Card(
-                    shape = MaterialTheme.shapes.medium,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .padding(20.dp)
-                            .size(32.dp),
-                        strokeWidth = 3.dp,
-                    )
+            // Le spinner n'apparaît qu'avant le premier rendu : pendant une
+            // recompilation, l'ancien contenu reste affiché (pas de flash blanc).
+            PreviewState.Loading -> if (loadedVersion < 0) {
+                CenteredOverlay {
+                    Card(
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .padding(20.dp)
+                                .size(32.dp),
+                            strokeWidth = 3.dp,
+                        )
+                    }
                 }
             }
 
@@ -111,7 +131,7 @@ private fun CenteredOverlay(content: @Composable () -> Unit) {
     }
 }
 
-private fun createWebView(context: Context): WebView =
+private fun createWebView(context: Context, scrollMemory: PreviewScrollMemory): WebView =
     WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -126,8 +146,82 @@ private fun createWebView(context: Context): WebView =
         settings.displayZoomControls = false
         settings.textZoom = 100
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        webViewClient = PreviewWebViewClient(scrollMemory)
         // Inspection possible via chrome://inspect, mais seulement en debug.
         if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             WebView.setWebContentsDebuggingEnabled(true)
         }
+    }
+
+/**
+ * Client WebView de l'aperçu : après chaque chargement, corrige l'alignement des
+ * pages paged.js (voir [MOBILE_PAGED_FIX_JS]) et restaure la position de scroll
+ * mémorisée une fois le document finalisé (`window.isReady()`).
+ */
+private class PreviewWebViewClient(
+    private val scrollMemory: PreviewScrollMemory,
+) : WebViewClient() {
+    override fun onPageFinished(view: WebView?, url: String?) {
+        super.onPageFinished(view, url)
+        view?.evaluateJavascript(MOBILE_PAGED_FIX_JS, null)
+        view?.evaluateJavascript(restoreScrollJs(scrollMemory), null)
+    }
+}
+
+/**
+ * Dernière position de scroll de l'aperçu.
+ *
+ * Survit aux recompilations (même WebView) et aux bascules éditeur/aperçu
+ * (instance portée par [androidx.compose.runtime.remember] au niveau de l'app).
+ */
+class PreviewScrollMemory {
+    var x: Int = 0
+    var y: Int = 0
+}
+
+/*
+ * Correctifs injectés dans les documents compilés.
+ *
+ * Les documents paged (A4, ~794px) sont centrés par `.pagedjs_pages { align-items: center }`.
+ * Sur un écran de téléphone, la page déborde alors de part et d'autre, et la zone
+ * qui déborche à gauche est inatteignable au scroll (scrollX ne devient pas négatif) :
+ * la marge gauche du document disparaît. `safe center` garde le centrage quand la
+ * page tient, et se cale à gauche sinon ; l'ancien WebView sans support de `safe`
+ * bascule en `flex-start`.
+ */
+private const val MOBILE_PAGED_FIX_JS = """
+(function() {
+  if (document.getElementById('qd-android-fix')) return;
+  var s = document.createElement('style');
+  s.id = 'qd-android-fix';
+  s.textContent =
+    'body.quarkdown.quarkdown-paged .pagedjs_pages { align-items: safe center !important; }' +
+    '@supports not (align-items: safe center) {' +
+    '  body.quarkdown.quarkdown-paged .pagedjs_pages { align-items: flex-start !important; }' +
+    '}';
+  document.head.appendChild(s);
+})();
+"""
+
+/**
+ * Restaure la position de scroll mémorisée, une fois paged.js terminé si possible
+ * (`window.isReady()`), avec un plafond à 5 s pour les documents sans ce signal.
+ */
+private fun restoreScrollJs(memory: PreviewScrollMemory): String =
+    if (memory.x == 0 && memory.y == 0) {
+        "true"
+    } else {
+        """
+        (function(x, y) {
+          function restore() { window.scrollTo(x, y); }
+          if (window.isReady && window.isReady()) { restore(); return; }
+          var attempts = 0;
+          var timer = setInterval(function() {
+            if ((window.isReady && window.isReady()) || ++attempts > 50) {
+              clearInterval(timer);
+              restore();
+            }
+          }, 100);
+        })(${memory.x}, ${memory.y});
+        """.trimIndent()
     }
