@@ -1,0 +1,21 @@
+package com.quarkdown.android.ui.theme
+
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.sp
+import com.quarkdown.android.util.SettingsRepository
+
+/**
+ * Taille de police du champ de texte de l'éditeur, pilotée par les réglages.
+ *
+ * Fourni par [QuarkdownTheme] : l'éditeur n'a qu'à lire `LocalEditorFontSize.current`
+ * (par ex. dans le `TextStyle` du `BasicTextField`).
+ */
+val LocalEditorFontSize = staticCompositionLocalOf { SettingsRepository.DEFAULT_FONT_SIZE.sp }
+
+/**
+ * Retour à la ligne forcé de l'éditeur (`softWrap` du `BasicTextField`), piloté
+ * par les réglages.
+ *
+ * Fourni par [QuarkdownTheme] : l'éditeur lit `LocalEditorWordWrap.current`.
+ */
+val LocalEditorWordWrap = staticCompositionLocalOf { true }

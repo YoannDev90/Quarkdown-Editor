@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +35,7 @@ import com.quarkdown.android.preview.PreviewScrollMemory
 import com.quarkdown.android.preview.PreviewViewModel
 import com.quarkdown.android.ui.editor.EditorScreen
 import com.quarkdown.android.ui.editor.EditorViewModel
+import com.quarkdown.android.ui.settings.SettingsScreen
 
 /**
  * Racine de l'application : bascule éditeur <-> preview.
@@ -49,6 +52,7 @@ fun QuarkdownApp() {
     val text by editorViewModel.text.collectAsStateWithLifecycle()
     val previewState by previewViewModel.state.collectAsStateWithLifecycle()
     var showPreview by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
     // Reprise / abandon de la compilation selon la visibilité de l'aperçu.
     LaunchedEffect(showPreview) {
@@ -65,6 +69,8 @@ fun QuarkdownApp() {
     }
 
     BackHandler(enabled = showPreview) { showPreview = false }
+    // Composé après le précédent : en priorité, le retour ferme les réglages.
+    BackHandler(enabled = showSettings) { showSettings = false }
 
     // Scroll de l'éditeur préservé à travers les bascules (état saveable
     // retenu par le holder même quand EditorScreen quitte la composition).
@@ -94,6 +100,26 @@ fun QuarkdownApp() {
                 .padding(16.dp)
                 .zIndex(20f),
         )
+
+        SettingsToggle(
+            onOpen = { showSettings = true },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(16.dp)
+                .zIndex(20f),
+        )
+
+        // Au-dessus de l'éditeur et de la preview, sans les démonter (scroll,
+        // état LSP et WebView préservés pendant l'édition des réglages).
+        if (showSettings) {
+            SettingsScreen(
+                onBack = { showSettings = false },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(30f),
+            )
+        }
     }
 }
 
@@ -121,4 +147,22 @@ private fun PreviewToggle(
             )
         },
     )
+}
+
+@Composable
+private fun SettingsToggle(
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SmallFloatingActionButton(
+        onClick = onOpen,
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Icon(
+            imageVector = Icons.Default.Settings,
+            contentDescription = "Réglages",
+        )
+    }
 }

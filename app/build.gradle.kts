@@ -44,6 +44,8 @@ android {
 
     buildFeatures {
         compose = true
+        // VERSION_NAME pour l'écran « À propos » des réglages.
+        buildConfig = true
     }
 
     testOptions {

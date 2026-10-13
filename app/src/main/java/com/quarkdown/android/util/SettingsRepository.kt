@@ -3,6 +3,7 @@ package com.quarkdown.android.util
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -24,8 +25,9 @@ data class RecentDocument(
 
 data class AppSettings(
     val editorFontSize: Float = 14f,
-    val previewDebounceMs: Long = 500,
+    val previewDebounceMs: Long = 500L,
     val useDynamicColor: Boolean = true,
+    val editorWordWrap: Boolean = true,
 )
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -36,6 +38,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_FONT_SIZE = floatPreferencesKey("editor_font_size")
         private val KEY_PREVIEW_DEBOUNCE = longPreferencesKey("preview_debounce_ms")
         private val KEY_DYNAMIC_COLOR = stringPreferencesKey("use_dynamic_color")
+        private val KEY_WORD_WRAP = booleanPreferencesKey("editor_word_wrap")
         private val KEY_RECENT_DOCS = stringSetPreferencesKey("recent_documents")
 
         /** Taille de police par défaut de l'éditeur. */
@@ -46,6 +49,19 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
         /** Nombre maximal de documents récents conservés. */
         const val MAX_RECENT_DOCUMENTS = 20
+
+        @Volatile
+        private var instance: SettingsRepository? = null
+
+        /**
+         * Instance unique de l'application, partagée par le thème et les ViewModels.
+         * DataStore impose une seule instance par fichier : on ne passe jamais par
+         * une seconde construction ailleurs.
+         */
+        fun getInstance(context: Context): SettingsRepository =
+            instance ?: synchronized(this) {
+                instance ?: SettingsRepository(context.applicationContext).also { instance = it }
+            }
     }
 
     val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -53,8 +69,21 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             editorFontSize = prefs[KEY_FONT_SIZE] ?: DEFAULT_FONT_SIZE,
             previewDebounceMs = prefs[KEY_PREVIEW_DEBOUNCE] ?: DEFAULT_PREVIEW_DEBOUNCE_MS,
             useDynamicColor = prefs[KEY_DYNAMIC_COLOR]?.toBoolean() ?: true,
+            editorWordWrap = prefs[KEY_WORD_WRAP] ?: true,
         )
     }
+
+    /** Taille de police de l'éditeur, en sp. */
+    val editorFontSize: Flow<Float> = settings.map { it.editorFontSize }
+
+    /** Debounce de la preview, en millisecondes. */
+    val previewDebounceMs: Flow<Long> = settings.map { it.previewDebounceMs }
+
+    /** Material You (couleurs dynamiques du système). */
+    val dynamicColor: Flow<Boolean> = settings.map { it.useDynamicColor }
+
+    /** Retour à la ligne forcé dans l'éditeur. */
+    val wordWrap: Flow<Boolean> = settings.map { it.editorWordWrap }
 
     val recentDocuments: Flow<List<RecentDocument>> = dataStore.data.map { prefs ->
         prefs[KEY_RECENT_DOCS]
@@ -73,6 +102,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setUseDynamicColor(enabled: Boolean) {
         dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled.toString() }
+    }
+
+    suspend fun setWordWrap(enabled: Boolean) {
+        dataStore.edit { it[KEY_WORD_WRAP] = enabled }
     }
 
     suspend fun addRecentDocument(name: String, uri: String? = null) {
