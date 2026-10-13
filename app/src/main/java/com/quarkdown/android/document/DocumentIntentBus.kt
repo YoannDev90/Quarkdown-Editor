@@ -9,9 +9,12 @@ import kotlinx.coroutines.flow.asSharedFlow
  * Canal de communication entre [com.quarkdown.android.MainActivity] et
  * [com.quarkdown.android.ui.editor.EditorViewModel] pour les intents VIEW/EDIT/SEND.
  *
- * `MainActivity` appelle [offer] ; `EditorViewModel` collecte [intents] dans son `init`.
- * `replay = 1` garantit que l'URI emise avant que le ViewModel soit pret (cold start)
- * est rejouee a la premiere souscription.
+ * - [intents] : URI de document (VIEW/EDIT). `replay = 1` pour le cold start.
+ * - [sharedText] : texte partage via ACTION_SEND (pas d'URI).
+ *
+ * Le ViewModel appelle [reset] apres chaque collecte pour vider le replay
+ * et eviter qu'une rotation ne re-emette la meme URI et ecrase les
+ * modifications non sauvegardees.
  */
 object DocumentIntentBus {
     private val _intents =
@@ -23,7 +26,26 @@ object DocumentIntentBus {
 
     val intents: SharedFlow<String> = _intents.asSharedFlow()
 
+    private val _sharedText =
+        MutableSharedFlow<String>(
+            replay = 1,
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
+
+    val sharedText: SharedFlow<String> = _sharedText.asSharedFlow()
+
     fun offer(uri: String) {
         _intents.tryEmit(uri)
+    }
+
+    fun offerSharedText(text: String) {
+        _sharedText.tryEmit(text)
+    }
+
+    /** Vide les replays apres traitement par le ViewModel (anti-rotation). */
+    fun reset() {
+        _intents.resetReplayCache()
+        _sharedText.resetReplayCache()
     }
 }

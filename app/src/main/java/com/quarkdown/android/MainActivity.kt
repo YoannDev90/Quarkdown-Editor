@@ -14,7 +14,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleIntent(intent)
+        // Traiter l'intent uniquement à la première création (pas à la rotation)
+        // pour éviter de recharger le document et d'écraser les modifications.
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+        }
         setContent {
             QuarkdownTheme {
                 QuarkdownApp()
@@ -28,18 +32,18 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
-    /**
-     * Extrait l'URI d'un intent VIEW/EDIT/SEND et la transmet au ViewModel
-     * via [DocumentIntentBus] (canal asynchrone, gère les intents répétés
-     * et le cold start grâce au replay).
-     */
     private fun handleIntent(intent: Intent) {
         val uri: Uri? = intent.data
         if (uri != null) {
             DocumentIntentBus.offer(uri.toString())
+            return
         }
-        // ACTION_SEND (text/plain) : le texte partagé est disponible via
-        // EXTRA_TEXT. La prise en charge du contenu partagé (non-URI) est
-        // laissée pour une itération ultérieure.
+        // ACTION_SEND : texte brut partagé (pas d'URI).
+        if (intent.type == "text/plain") {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!sharedText.isNullOrBlank()) {
+                DocumentIntentBus.offerSharedText(sharedText)
+            }
+        }
     }
 }
