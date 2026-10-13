@@ -84,6 +84,34 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `wordWrap - activé par défaut`() = runTest {
+        assertTrue(repository.settings.first().editorWordWrap)
+        assertTrue(repository.wordWrap.first())
+    }
+
+    @Test
+    fun `setWordWrap - désactive puis réactive`() = runTest {
+        repository.setWordWrap(false)
+        assertFalse(repository.settings.first().editorWordWrap)
+        assertFalse(repository.wordWrap.first())
+
+        repository.setWordWrap(true)
+        assertTrue(repository.settings.first().editorWordWrap)
+        assertTrue(repository.wordWrap.first())
+    }
+
+    @Test
+    fun `flows dérivés - reflètent les valeurs écrites`() = runTest {
+        repository.setEditorFontSize(18f)
+        repository.setPreviewDebounce(250L)
+        repository.setUseDynamicColor(false)
+
+        assertEquals(18f, repository.editorFontSize.first())
+        assertEquals(250L, repository.previewDebounceMs.first())
+        assertFalse(repository.dynamicColor.first())
+    }
+
+    @Test
     fun `settings - indépendant d'un dépôt séparé mais même fichier`() = runTest {
         val file = File(tmp.newFolder(), "settings.preferences_pb")
         val store = PreferenceDataStoreFactory.create { file }

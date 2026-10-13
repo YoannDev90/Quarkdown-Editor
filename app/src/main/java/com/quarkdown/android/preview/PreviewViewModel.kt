@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.quarkdown.android.compiler.QdCompilationException
 import com.quarkdown.android.compiler.QdCompiler
+import com.quarkdown.android.util.SettingsRepository
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -16,6 +17,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -44,6 +46,9 @@ sealed interface PreviewState {
 class PreviewViewModel(application: Application) : AndroidViewModel(application) {
 
     private val compiler = QdCompiler(application)
+
+    /** Réglages partagés : debounce de recompilation éditable depuis l'écran Réglages. */
+    private val settingsRepository = SettingsRepository.getInstance(application)
 
     /** Dossier de sortie isolé par instance de ViewModel. */
     private val outDir = File(application.cacheDir, "preview/${UUID.randomUUID()}")
@@ -88,12 +93,13 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
 
     /**
      * Appelé à chaque changement de texte : compile avec debounce si la preview est visible.
+     * Le délai est relu à chaque frappe pour suivre les réglages en cours.
      */
     fun onTextChanged(text: String) {
         if (!visible) return
         debounceJob?.cancel()
         debounceJob = viewModelScope.launch {
-            delay(DEBOUNCE_MS)
+            delay(settingsRepository.previewDebounceMs.first())
             startCompile(text, force = false)
         }
     }
@@ -143,9 +149,5 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         previewRoot.listFiles()?.forEach { dir ->
             if (dir.name != outDir.name) dir.deleteRecursively()
         }
-    }
-
-    companion object {
-        private const val DEBOUNCE_MS = 500L
     }
 }
