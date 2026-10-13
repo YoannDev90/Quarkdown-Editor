@@ -1,0 +1,209 @@
+package com.quarkdown.android.export
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.view.View
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.ceil
+
+/**
+ * Erreur d'export PDF avec message destiné à l'utilisateur.
+ */
+class PdfExportException(
+    val userMessage: String,
+    cause: Throwable? = null,
+) : Exception(userMessage, cause)
+
+/**
+ * Exporte la compilation Quarkdown en PDF via une WebView cachée.
+ *
+ * Le HTML est chargé dans une [WebView] hors écran à l'échelle A4-native de
+ * paged.js (794×1123 px CSS, zoomé ×2 pour un rendu 192 dpi), laissé au repos
+ * jusqu'à `window.isReady()` et `document.fonts.status`, puis découpé en bandes
+ * verticales redessinées dans un [PdfDocument] A4 (595×842 pt).
+ *
+ * L'approche `PrintDocumentAdapter` n'est pas utilisable silencieusement :
+ * ses callbacks (`LayoutResultCallback`, `WriteResultCallback`) ont un
+ * constructeur package-private et `PrintManager.print()` impose l'UI système.
+ *
+ * Toutes les opérations WebView sont conduites sur le thread principal.
+ */
+class PdfExporter(
+    context: Context,
+) {
+    private val appContext = context.applicationContext
+
+    /**
+     * Imprime le document [sourceHtml] (et ses ressources siblings) en A4 vers
+     * [destination], typiquement une `content://` Uri issue de SAF.
+     *
+     * @throws PdfExportException si le rendu échoue ou expire.
+     */
+    suspend fun exportPdf(
+        sourceHtml: File,
+        destination: Uri,
+    ) {
+        if (!sourceHtml.isFile) {
+            throw PdfExportException("Le document compilé est introuvable.")
+        }
+        withContext(Dispatchers.Main) {
+            val webView = createHiddenWebView()
+            try {
+                awaitPageReady(webView, sourceHtml)
+                renderPdf(webView, destination)
+            } finally {
+                webView.destroy()
+            }
+        }
+    }
+
+    private fun createHiddenWebView(): WebView =
+        WebView(appContext).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            settings.allowContentAccess = true
+            @Suppress("DEPRECATION")
+            settings.allowFileAccessFromFileURLs = true
+            settings.textZoom = 100
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            // Rendu 2× : le viewport CSS reste 794×1123 (une page paged.js),
+            // la rasterisation sort en 192 dpi.
+            setInitialScale(RENDER_SCALE)
+            setBackgroundColor(Color.WHITE)
+        }
+
+    /** Charge le document et attend la fin du rendu, avec plafond de sécurité. */
+    private suspend fun awaitPageReady(
+        webView: WebView,
+        sourceHtml: File,
+    ) {
+        val loaded = CompletableDeferred<Unit>()
+        webView.webViewClient =
+            object : WebViewClient() {
+                override fun onPageFinished(
+                    view: WebView?,
+                    url: String?,
+                ) {
+                    if (!loaded.isCompleted) loaded.complete(Unit)
+                }
+            }
+        webView.loadUrl("file://${sourceHtml.absolutePath}")
+        withTimeoutOrNull(PAGE_LOAD_TIMEOUT_MS) { loaded.await() }
+            ?: throw PdfExportException("Le chargement du document a expiré.")
+
+        // Attend la pagination paged.js et le chargement des polices embarquées.
+        val deadline = System.currentTimeMillis() + RENDER_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            if (evaluateBoolean(webView, READY_CHECK_JS)) return
+            delay(RENDER_POLL_INTERVAL_MS)
+        }
+    }
+
+    private suspend fun evaluateBoolean(
+        webView: WebView,
+        script: String,
+    ): Boolean {
+        val result = CompletableDeferred<String>()
+        webView.evaluateJavascript(script) { value -> result.complete(value ?: "false") }
+        return withTimeoutOrNull(EVALUATE_TIMEOUT_MS) { result.await() } == "true"
+    }
+
+    /** Découpe le contenu de la WebView en bandes A4 et les écrit dans [destination]. */
+    private suspend fun renderPdf(
+        webView: WebView,
+        destination: Uri,
+    ) {
+        webView.measure(
+            View.MeasureSpec.makeMeasureSpec(BAND_WIDTH_PX, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(BAND_HEIGHT_PX, View.MeasureSpec.EXACTLY),
+        )
+        webView.layout(0, 0, BAND_WIDTH_PX, BAND_HEIGHT_PX)
+
+        val contentHeightCss = webView.contentHeight.coerceAtLeast(1)
+        val totalHeightPx =
+            ceil(contentHeightCss * RENDER_SCALE.toDouble())
+                .toInt()
+                .coerceAtLeast(BAND_HEIGHT_PX)
+        val pageCount = (totalHeightPx + BAND_HEIGHT_PX - 1) / BAND_HEIGHT_PX
+        if (pageCount > MAX_PAGES) {
+            throw PdfExportException(
+                "Document trop long pour l'export PDF ($pageCount pages, maximum $MAX_PAGES).",
+            )
+        }
+
+        val document = PdfDocument()
+        try {
+            for (index in 0 until pageCount) {
+                val pageInfo =
+                    PdfDocument.PageInfo
+                        .Builder(PDF_PAGE_WIDTH_PT, PDF_PAGE_HEIGHT_PT, index + 1)
+                        .create()
+                val page = document.startPage(pageInfo)
+                val canvas = page.canvas
+                canvas.save()
+                // Échelle device→points A4, puis crop de la bande verticale.
+                canvas.scale(
+                    PDF_PAGE_WIDTH_PT.toFloat() / BAND_WIDTH_PX,
+                    PDF_PAGE_HEIGHT_PT.toFloat() / BAND_HEIGHT_PX,
+                )
+                canvas.translate(0f, (-index * BAND_HEIGHT_PX).toFloat())
+                webView.draw(canvas)
+                canvas.restore()
+                document.finishPage(page)
+            }
+
+            val descriptor =
+                appContext.contentResolver.openFileDescriptor(destination, "w")
+                    ?: throw PdfExportException("Impossible d'ouvrir la destination du PDF.")
+            descriptor.use { document.writeTo(FileOutputStream(it.fileDescriptor)) }
+        } catch (e: PdfExportException) {
+            throw e
+        } catch (e: Exception) {
+            throw PdfExportException("Échec de l'écriture du PDF : ${e.message ?: e}", e)
+        } finally {
+            document.close()
+        }
+    }
+
+    companion object {
+        /** Zoom du viewport : 2× la taille CSS A4 de paged.js → raster 192 dpi. */
+        private const val RENDER_SCALE = 2
+
+        /** Bande verticale dessinée par page PDF, en pixels device. */
+        private val BAND_WIDTH_PX = 794 * RENDER_SCALE
+        private val BAND_HEIGHT_PX = 1123 * RENDER_SCALE
+
+        /** Taille d'une page A4 en points PostScript (1/72 pouce). */
+        private const val PDF_PAGE_WIDTH_PT = 595
+        private const val PDF_PAGE_HEIGHT_PT = 842
+
+        private const val MAX_PAGES = 300
+
+        private const val PAGE_LOAD_TIMEOUT_MS = 30_000L
+        private const val RENDER_TIMEOUT_MS = 15_000L
+        private const val RENDER_POLL_INTERVAL_MS = 250L
+        private const val EVALUATE_TIMEOUT_MS = 5_000L
+
+        /** paged.js terminé (ou absent) et polices chargées. */
+        private val READY_CHECK_JS =
+            """
+            (function() {
+              var fontsReady = !document.fonts || document.fonts.status === 'loaded';
+              var pagedReady = !window.isReady || window.isReady();
+              return fontsReady && pagedReady;
+            })()
+            """.trimIndent()
+    }
+}
