@@ -1,5 +1,6 @@
 package com.quarkdown.android.ui.editor
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,13 +30,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -51,9 +56,11 @@ import com.quarkdown.android.ui.editor.core.UndoRedoManager
 import com.quarkdown.android.ui.editor.core.applyAutoClose
 import com.quarkdown.android.ui.editor.core.applyAutoIndent
 import com.quarkdown.android.ui.editor.core.computeLineNumbers
+import com.quarkdown.android.ui.editor.core.editorUndoRedoShortcuts
 import com.quarkdown.android.ui.theme.LocalEditorFontSize
-import kotlin.math.roundToInt
+import com.quarkdown.android.ui.theme.LocalEditorWordWrap
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
 fun EditorScreen(
@@ -61,12 +68,17 @@ fun EditorScreen(
     lspViewModel: LspViewModel = viewModel(),
 ) {
     val value by viewModel.value.collectAsStateWithLifecycle()
+    val isSaved by viewModel.isSaved.collectAsStateWithLifecycle()
 
     val lspReady by lspViewModel.ready.collectAsStateWithLifecycle()
     val diagnostics by lspViewModel.diagnostics.collectAsStateWithLifecycle()
     val completionPopup by lspViewModel.completions.collectAsStateWithLifecycle()
     val hoverPopup by lspViewModel.hover.collectAsStateWithLifecycle()
     val lspNotice by lspViewModel.notice.collectAsStateWithLifecycle()
+    val lspNavigation by lspViewModel.navigation.collectAsStateWithLifecycle()
+    val definitionChoices by lspViewModel.definitionChoices.collectAsStateWithLifecycle()
+    val lspSymbols by lspViewModel.symbols.collectAsStateWithLifecycle()
+    val symbolsVisible by lspViewModel.symbolsVisible.collectAsStateWithLifecycle()
 
     // EXTENSION (plan 3) : cœur de l'éditeur.
     val undoRedo = remember { UndoRedoManager() }
@@ -93,77 +105,178 @@ fun EditorScreen(
     // CompositeVisualTransformation, pour que les diagnostics restent prioritaires.
     val context = LocalContext.current
     val highlighter = remember(context) { QuarkdownHighlighter(context.applicationContext) }
-    val highlightTransformation: VisualTransformation = remember(highlighter, colors) {
-        QuarkdownVisualTransformation(highlighter, colors)
-    }
+    val highlightTransformation: VisualTransformation =
+        remember(highlighter, colors) {
+            QuarkdownVisualTransformation(highlighter, colors)
+        }
     // Surlignage de recherche en dernière position : son fond prévaut sur la
     // coloration, sans décaler les offsets (mapping Identity partout).
-    val searchTransformation: VisualTransformation = remember(
-        searchState.matches,
-        searchState.query.length,
-        searchState.currentIndex,
-        colors,
-    ) {
-        SearchHighlightTransformation(
-            matches = searchState.matches,
-            queryLength = searchState.query.length,
-            currentIndex = searchState.currentIndex,
-            colors = colors,
-        )
-    }
-    val textTransformation = remember(
-        diagnostics,
-        highlightTransformation,
-        searchTransformation,
-        colors,
-    ) {
-        CompositeVisualTransformation(
+    val searchTransformation: VisualTransformation =
+        remember(
+            searchState.matches,
+            searchState.query.length,
+            searchState.currentIndex,
+            colors,
+        ) {
+            SearchHighlightTransformation(
+                matches = searchState.matches,
+                queryLength = searchState.query.length,
+                currentIndex = searchState.currentIndex,
+                colors = colors,
+            )
+        }
+    val textTransformation =
+        remember(
+            diagnostics,
             highlightTransformation,
-            DiagnosticsVisualTransformation(diagnostics, colors),
             searchTransformation,
-        )
-    }
+            colors,
+        ) {
+            CompositeVisualTransformation(
+                highlightTransformation,
+                DiagnosticsVisualTransformation(diagnostics, colors),
+                searchTransformation,
+            )
+        }
 
     val scrollState = rememberScrollState()
     val density = LocalDensity.current
 
-    // Taille de police pilotée par les réglages (agent 2) ; le champ multiligne
-    // de foundation 1.12 wrap toujours (softWrap supprimé de l'API legacy).
+    // Taille de police et retour à la ligne pilotés par les réglages (agent 2).
+    // foundation 1.12 wrap toujours (softWrap absent de l'API legacy) : sans
+    // retour à la ligne, le champ défile horizontalement au lieu de couper.
     val editorFontSize = LocalEditorFontSize.current
     val editorLineHeight = editorFontSize * 1.45f
+    val wordWrap = LocalEditorWordWrap.current
+    val horizontalScrollState = rememberScrollState()
 
     var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var fieldCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
 
-    val lineNumbers = remember(value.text, layoutResult) {
-        computeLineNumbers(value.text, layoutResult, softWrap = true)
+    // Mesure de la largeur non wrappée : en mode sans wrap, le champ reçoit
+    // cette largeur explicite au lieu du conteneur, ce qui force le défilement
+    // horizontal plutôt que la césure. Approximation : la coloration ne change
+    // pas les glyphes, donc la mesure brute du texte suffit.
+    val textMeasurer = rememberTextMeasurer()
+    val fieldTextStyle =
+        TextStyle(
+            fontFamily = FontFamily.Monospace,
+            fontSize = editorFontSize,
+            lineHeight = editorLineHeight,
+            color = colors.onSurface,
+        )
+    var fieldContainerWidth by remember { mutableStateOf(0) }
+    val measuredUnwrappedPx =
+        remember(value.text, fieldTextStyle, wordWrap) {
+            if (wordWrap) 0
+            else
+                runCatching {
+                        textMeasurer
+                            .measure(
+                                text = AnnotatedString(value.text),
+                                style = fieldTextStyle,
+                                constraints = Constraints(maxWidth = Constraints.Infinity),
+                            )
+                            .size.width
+                    }
+                    .getOrNull() ?: 0
+        }
+    val unwrappedWidthDp =
+        if (wordWrap) {
+            0.dp
+        } else {
+            maxOf(
+                with(density) { measuredUnwrappedPx.toDp() },
+                with(density) { fieldContainerWidth.toDp() },
+            )
+        }
+    val fieldModifier =
+        (if (wordWrap) {
+            Modifier.fillMaxWidth()
+        } else {
+            Modifier.width(unwrappedWidthDp).horizontalScroll(horizontalScrollState)
+        })
+            .onGloballyPositioned { fieldCoordinates = it }
+            .editorUndoRedoShortcuts(
+                onUndo = { undoRedo.undo()?.let(commit) },
+                onRedo = { undoRedo.redo()?.let(commit) },
+            )
+
+    // Défilement vers la correspondance courante quand la recherche est ouverte.
+    LaunchedEffect(searchOpen, searchState.currentIndex, searchState.matches, layoutResult) {
+        if (!searchOpen) return@LaunchedEffect
+        val offset = searchController.currentOffset() ?: return@LaunchedEffect
+        val result = layoutResult ?: return@LaunchedEffect
+        val field = fieldCoordinates ?: return@LaunchedEffect
+        val root = rootCoordinates ?: return@LaunchedEffect
+        val rect =
+            runCatching { result.getCursorRect(offset.coerceIn(0, value.text.length)) }.getOrNull()
+                ?: return@LaunchedEffect
+        val fieldTopInContent = field.localPositionOf(root, Offset.Zero).y + scrollState.value
+        val lineTop = fieldTopInContent + rect.top
+        val lineBottom = lineTop + rect.height
+        val margin = with(density) { 64.dp.toPx() }
+        val viewport = scrollState.viewportSize.toFloat()
+        val current = scrollState.value.toFloat()
+        val target =
+            when {
+                lineTop < current + margin -> (lineTop - margin).coerceAtLeast(0f)
+                lineBottom > current + viewport - margin ->
+                    (lineBottom - viewport + margin).coerceAtMost(scrollState.maxValue.toFloat())
+                else -> current
+            }
+        if (target != current) scrollState.animateScrollTo(target.roundToInt())
     }
+
+    val lineNumbers =
+        remember(value.text, layoutResult, wordWrap) {
+            computeLineNumbers(value.text, layoutResult, softWrap = wordWrap)
+        }
 
     val cursorOffset = value.selection.end
     val rootSize = rootCoordinates?.size ?: IntSize.Zero
     val anchorValid = rootCoordinates != null && fieldCoordinates != null
 
     // Position de l'ancrage des overlays : origine du champ + rectangle du curseur.
-    val cursorAnchor: Offset = run {
-        val root = rootCoordinates
-        val field = fieldCoordinates
-        if (root == null || field == null) {
-            Offset.Zero
-        } else {
-            val origin = field.localPositionOf(root, Offset.Zero)
-            val cursorRect = layoutResult?.let { result ->
-                runCatching { result.getCursorRect(cursorOffset.coerceIn(0, value.text.length)) }.getOrNull()
+    val cursorAnchor: Offset =
+        run {
+            val root = rootCoordinates
+            val field = fieldCoordinates
+            if (root == null || field == null) {
+                Offset.Zero
+            } else {
+                val origin = field.localPositionOf(root, Offset.Zero)
+                val cursorRect =
+                    layoutResult?.let { result ->
+                        runCatching { result.getCursorRect(cursorOffset.coerceIn(0, value.text.length)) }.getOrNull()
+                    }
+                if (cursorRect == null) origin else origin + Offset(cursorRect.left, cursorRect.top)
             }
-            if (cursorRect == null) origin else origin + Offset(cursorRect.left, cursorRect.top)
         }
-    }
 
     LaunchedEffect(lspNotice) {
         if (lspNotice != null) {
             delay(4_000)
             lspViewModel.clearNotice()
         }
+    }
+
+    // Navigation LSP (définition / symbole) : applique la valeur cible (texte
+    // identique, nouvelle sélection) puis défile le conteneur pour amener le
+    // curseur à l'écran — le champ multiligne ne scrolle pas lui-même.
+    LaunchedEffect(lspNavigation) {
+        val navigation = lspNavigation ?: return@LaunchedEffect
+        commit(navigation)
+        lspViewModel.clearNavigation()
+        val margin = with(density) { 96.dp.toPx() }
+        scrollState.scrollToTextOffset(
+            layoutResult = layoutResult,
+            fieldCoordinates = fieldCoordinates,
+            rootCoordinates = rootCoordinates,
+            cursorOffset = navigation.selection.end,
+            marginPx = margin,
+        )
     }
 
     Scaffold(
@@ -197,26 +310,31 @@ fun EditorScreen(
                     diagnosticCount = diagnostics.size,
                     notice = lspNotice,
                     onHover = { lspViewModel.requestHover(value) },
+                    onDefinition = { lspViewModel.requestDefinition(value) },
+                    onSymbols = lspViewModel::requestSymbols,
                 )
             }
         },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .onGloballyPositioned { rootCoordinates = it },
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .onGloballyPositioned { rootCoordinates = it },
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .lspLongPress { lspViewModel.requestHover(value) },
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .lspLongPress { lspViewModel.requestHover(value) },
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.Top) {
                         LineNumbersGutter(
@@ -225,17 +343,21 @@ fun EditorScreen(
                             lineHeight = editorLineHeight,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Box(modifier = Modifier.weight(1f)) {
+                        Box(
+                            modifier =
+                                Modifier.weight(1f).onSizeChanged { fieldContainerWidth = it.width },
+                        ) {
                             if (value.text.isEmpty()) {
                                 Text(
                                     text = "Commencez à écrire…",
                                     color = colors.onSurface.copy(alpha = 0.38f),
                                     modifier = Modifier.matchParentSize(),
-                                    style = TextStyle(
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = editorFontSize,
-                                        lineHeight = editorLineHeight,
-                                    ),
+                                    style =
+                                        TextStyle(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = editorFontSize,
+                                            lineHeight = editorLineHeight,
+                                        ),
                                 )
                             }
                             BasicTextField(
@@ -248,15 +370,8 @@ fun EditorScreen(
                                             ?: newValue,
                                     )
                                 },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .onGloballyPositioned { fieldCoordinates = it },
-                                textStyle = TextStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = editorFontSize,
-                                    lineHeight = editorLineHeight,
-                                    color = colors.onSurface,
-                                ),
+                                modifier = fieldModifier,
+                                textStyle = fieldTextStyle,
                                 visualTransformation = textTransformation,
                                 onTextLayout = { layoutResult = it },
                                 cursorBrush = SolidColor(colors.primary),
@@ -274,11 +389,12 @@ fun EditorScreen(
             if (popup != null && popup.offset == cursorOffset && anchorValid) {
                 val anchor = overlayAnchor(cursorAnchor, rootSize, density, maxHeight = OVERLAY_MAX_HEIGHT)
                 Box(
-                    modifier = Modifier
-                        .offset { IntOffset(anchor.x, anchor.y) }
-                        .widthIn(max = 320.dp)
-                        .heightIn(max = OVERLAY_MAX_HEIGHT)
-                        .zIndex(10f),
+                    modifier =
+                        Modifier
+                            .offset { IntOffset(anchor.x, anchor.y) }
+                            .widthIn(max = 320.dp)
+                            .heightIn(max = OVERLAY_MAX_HEIGHT)
+                            .zIndex(10f),
                 ) {
                     CompletionListPopup(
                         completions = popup.items,
@@ -295,13 +411,29 @@ fun EditorScreen(
             if (hover != null && hover.offset == cursorOffset && anchorValid) {
                 val anchor = overlayAnchor(cursorAnchor, rootSize, density, maxHeight = OVERLAY_MAX_HEIGHT)
                 Box(
-                    modifier = Modifier
-                        .offset { IntOffset(anchor.x, anchor.y) }
-                        .widthIn(max = 360.dp)
-                        .zIndex(11f),
+                    modifier =
+                        Modifier
+                            .offset { IntOffset(anchor.x, anchor.y) }
+                            .widthIn(max = 360.dp)
+                            .zIndex(11f),
                 ) {
                     HoverCard(content = hover.content, onDismiss = lspViewModel::dismissHover)
                 }
+            }
+
+            definitionChoices?.let { choices ->
+                DefinitionChoicePopup(
+                    choices = choices,
+                    onSelected = lspViewModel::selectDefinition,
+                    onDismiss = lspViewModel::dismissDefinitionChoices,
+                )
+            }
+            if (symbolsVisible) {
+                SymbolsPopup(
+                    symbols = lspSymbols,
+                    onSelected = lspViewModel::navigateToSymbol,
+                    onDismiss = lspViewModel::dismissSymbols,
+                )
             }
         }
     }
