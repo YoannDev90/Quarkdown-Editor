@@ -47,8 +47,6 @@ private fun seedDemoIfNeeded(
         if (documentFile.exists() && documentFile.length() > 0) return
         val directory = documentFile.parentFile ?: return
         for (assetPath in DEMO_ASSETS) {
-            // Le `.qd` devient le document édité ; les compagnons gardent leur
-            // nom (le demo les référence par chemin relatif : demo.txt…).
             val target =
                 File(
                     directory,
@@ -99,18 +97,22 @@ class EditorViewModel(
 
     init {
         viewModelScope.launch {
-            // Charger depuis l'URI persistée (SAF) si présente, sinon fallback démo.
             val persistedUri = documentRepository.uriFlow.first()
             if (persistedUri != null) {
                 loadSafDocument(persistedUri)
             } else {
                 loadFallbackDocument()
-                startFallbackAutosave()
             }
+            startAutosave()
 
-            // Écouter les intents VIEW/EDIT/SEND émis par MainActivity.
+            // Intents VIEW/EDIT (URI) et SEND (texte brut).
             DocumentIntentBus.intents.collect { uriString ->
                 openFromUri(Uri.parse(uriString))
+                DocumentIntentBus.reset()
+            }
+            DocumentIntentBus.sharedText.collect { sharedText ->
+                onSharedTextReceived(sharedText)
+                DocumentIntentBus.reset()
             }
         }
     }
@@ -125,14 +127,12 @@ class EditorViewModel(
     /**
      * Ouvre un document via une URI SAF (content:// ou file://).
      * Prend les permissions persistables, lit le contenu, enregistre dans les récents.
-     * Annule l'autosave fallback si elle était active.
      */
     fun openFromUri(uri: Uri) {
-        // Évite de recharger si c'est déjà le document courant et qu'il est sauvegardé.
-        if (currentUri.value == uri.toString() && _isSaved.value) return
+        // Même URI déjà ouverte : ne pas recharger (préserve les mods non sauvegardés).
+        if (currentUri.value == uri.toString()) return
 
         viewModelScope.launch {
-            stopFallbackAutosave()
             val content =
                 withContext(Dispatchers.IO) {
                     documentRepository.takePersistablePermission(uri)
@@ -155,16 +155,14 @@ class EditorViewModel(
 
     /**
      * Sauvegarde le contenu actuel dans l'URI SAF courante.
-     * No-op si `currentUri` est null (mode fallback — l'autosave s'en charge).
+     * No-op si `currentUri` est null. En cas d'échec (permission révoquée),
+     * bascule sur le fallback démo.
      */
     fun saveToUri() {
         val uriString = currentUri.value ?: return
         val uri = Uri.parse(uriString)
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                documentRepository.writeText(uri, value.value.text)
-            }
-            _isSaved.value = true
+            saveToUriOrFallback(uri, value.value.text)
         }
     }
 
@@ -174,7 +172,6 @@ class EditorViewModel(
      */
     fun saveToNewUri(uri: Uri) {
         viewModelScope.launch {
-            stopFallbackAutosave()
             withContext(Dispatchers.IO) {
                 documentRepository.takePersistablePermission(uri)
                 documentRepository.writeText(uri, value.value.text)
@@ -192,6 +189,19 @@ class EditorViewModel(
         }
     }
 
+    /**
+     * Reçoit le texte partagé via ACTION_SEND (pas d'URI).
+     * Injecte le texte comme nouveau document démo (autosave interne).
+     */
+    fun onSharedTextReceived(text: String) {
+        viewModelScope.launch {
+            documentRepository.saveUri(null, null)
+            _value.value = TextFieldValue(text, selection = TextRange(text.length))
+            _isSaved.value = false
+            // L'autosave existante (mode fallback) écrira sur disque.
+        }
+    }
+
     /** Charge un document depuis une URI SAF (appelé au démarrage si une URI persistée existe). */
     private suspend fun loadSafDocument(uriString: String) {
         val uri = Uri.parse(uriString)
@@ -205,10 +215,8 @@ class EditorViewModel(
                 _isSaved.value = true
             }
         } catch (_: Exception) {
-            // Permission révoquée ou fichier supprimé — revenir au fallback démo.
             documentRepository.saveUri(null, null)
             loadFallbackDocument()
-            startFallbackAutosave()
         }
     }
 
@@ -221,21 +229,46 @@ class EditorViewModel(
         _value.value = TextFieldValue(content, selection = TextRange(content.length))
     }
 
-    /** Démarre l'autosave débouncée 500 ms sur le fichier fallback interne. */
-    private fun startFallbackAutosave() {
+    /**
+     * Autosave débouncée 500 ms, unifiée SAF et fallback.
+     * En mode SAF, écrit sur `currentUri` ; en cas d'échec bascule sur le démo.
+     */
+    private fun startAutosave() {
+        autosaveJob?.cancel()
         @OptIn(FlowPreview::class)
         autosaveJob =
             _value
                 .map { it.text }
                 .distinctUntilChanged()
                 .debounce(500)
-                .onEach { saveToFallback(it) }
+                .onEach { saveCurrent(it) }
                 .launchIn(viewModelScope)
     }
 
-    private fun stopFallbackAutosave() {
-        autosaveJob?.cancel()
-        autosaveJob = null
+    private suspend fun saveCurrent(content: String) {
+        val uriString = currentUri.value
+        if (uriString != null) {
+            saveToUriOrFallback(Uri.parse(uriString), content)
+        } else {
+            saveToFallback(content)
+        }
+    }
+
+    /** Écrit sur l'URI SAF ; en cas d'échec bascule sur le fichier démo interne. */
+    private suspend fun saveToUriOrFallback(
+        uri: Uri,
+        content: String,
+    ) {
+        try {
+            withContext(Dispatchers.IO) {
+                documentRepository.writeText(uri, content)
+            }
+            _isSaved.value = true
+        } catch (_: Exception) {
+            // Permission révoquée ou fichier inaccessible — fallback démo.
+            documentRepository.saveUri(null, null)
+            saveToFallback(content)
+        }
     }
 
     private suspend fun saveToFallback(content: String) {
