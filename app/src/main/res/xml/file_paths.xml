@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chemins exposés par le FileProvider (authority ${applicationId}.fileprovider).
+
+  ATTENTION : ce fichier ne suffit pas à lui seul. Le <provider> doit encore être
+  déclaré dans AndroidManifest.xml (propriété de l'agent 1) :
+
+    <provider
+        android:name="androidx.core.content.FileProvider"
+        android:authorities="${applicationId}.fileprovider"
+        android:exported="false"
+        android:grantUriPermissions="true">
+        <meta-data
+            android:name="android.support.FILE_PROVIDER_PATHS"
+            android:resource="@xml/file_paths" />
+    </provider>
+-->
+<paths>
+    <!-- Exports HTML du HtmlExporter : cacheDir/exports/ -->
+    <cache-path
+        name="exports"
+        path="exports/" />
+</paths>
