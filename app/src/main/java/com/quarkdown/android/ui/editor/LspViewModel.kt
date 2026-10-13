@@ -164,16 +164,23 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
         viewModelScope.launch(Dispatchers.IO) {
             push(svc, value.text)
             val position = QdLanguageService.positionAt(value.text, value.selection.end)
-            val content = runCatching {
-                svc.hover(position.line, position.character)
-                    .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                    .contentText()
-            }.getOrElse {
-                if (it !is CancellationException) Log.d(TAG, "hover échoué", it)
-                null
-            }
+            val content = fetchHoverContent(svc, value.text, position)
             _hover.value = content?.let { HoverPopup(it, value.selection.end) }
         }
+    }
+
+    /** Contenu markdown du hover, ou null (erreur/timeout/sans doc). */
+    private suspend fun fetchHoverContent(
+        svc: QdLanguageService,
+        text: String,
+        position: Position,
+    ): String? = runCatching {
+        svc.hover(position.line, position.character)
+            .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            .contentText()
+    }.getOrElse {
+        if (it !is CancellationException) Log.d(TAG, "hover échoué", it)
+        null
     }
 
     fun dismissCompletions() {
@@ -244,11 +251,27 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
             val position = QdLanguageService.positionAt(value.text, value.selection.end)
             val locations = goToDefinition(position)
             when (locations.size) {
-                0 -> if (_notice.value == null) _notice.value = "Aucune définition trouvée"
+                0 -> handleNoDefinition(value, position)
                 1 -> navigateTo(value.text, locations.first())
                 else -> _definitionChoices.value =
                     locations.map { DefinitionChoice(definitionLabel(value.text, it), it) }
             }
+        }
+    }
+
+    /**
+     * Aucune [Location] trouvée : si le curseur est sur une fonction stdlib
+     * (doc hors document, non adressable comme Location), sa documentation
+     * markdown est affichée via le hover comme feedback de navigation.
+     */
+    private suspend fun handleNoDefinition(value: TextFieldValue, position: Position) {
+        val svc = service
+        val documentation = if (svc != null) fetchHoverContent(svc, value.text, position) else null
+        if (documentation != null) {
+            _hover.value = HoverPopup(documentation, value.selection.end)
+            _notice.value = "Fonction stdlib : documentation affichée"
+        } else if (_notice.value == null) {
+            _notice.value = "Aucune définition trouvée"
         }
     }
 
