@@ -1,0 +1,112 @@
+package com.quarkdown.android.document
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.io.File
+
+/** DataStore partagé entre [DocumentRepository] et [RecentStore] (fichier unique `document_prefs`). */
+internal val Context.documentDataStore: DataStore<Preferences> by preferencesDataStore(name = "document_prefs")
+
+/**
+ * Gère l'URI du document ouvert via SAF (Storage Access Framework).
+ *
+ * Stocke `currentUri` et `displayName` dans le DataStore dédié `document_prefs`.
+ * Fournit les opérations de lecture/écriture sur `content://` et `file://`,
+ * ainsi que la gestion des permissions persistables.
+ */
+class DocumentRepository(
+    private val context: Context,
+) {
+    companion object {
+        private val KEY_CURRENT_URI = stringPreferencesKey("current_uri")
+        private val KEY_DISPLAY_NAME = stringPreferencesKey("display_name")
+    }
+
+    /** URI du document courant (null = mode fallback démo). */
+    val uriFlow: Flow<String?> = context.documentDataStore.data.map { it[KEY_CURRENT_URI] }
+
+    /** Nom d'affichage du document courant. */
+    val displayNameFlow: Flow<String?> = context.documentDataStore.data.map { it[KEY_DISPLAY_NAME] }
+
+    /** Enregistre l'URI courant. `uri = null` efface l'entrée (retour au fallback). */
+    suspend fun saveUri(
+        uri: String?,
+        name: String?,
+    ) {
+        context.documentDataStore.edit { prefs ->
+            if (uri == null) {
+                prefs.remove(KEY_CURRENT_URI)
+                prefs.remove(KEY_DISPLAY_NAME)
+            } else {
+                prefs[KEY_CURRENT_URI] = uri
+                if (name != null) prefs[KEY_DISPLAY_NAME] = name
+            }
+        }
+    }
+
+    /**
+     * Prend les permissions persistables (READ + WRITE) sur une URI `content://`.
+     * Ignore les URIs `file://` (pas de permission SAF à prendre).
+     */
+    fun takePersistablePermission(uri: Uri) {
+        if (uri.scheme != "content") return
+        try {
+            val resolver = context.contentResolver
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // URI non persistable — on continue sans garantie de réouverture.
+        }
+    }
+
+    /** Lit le contenu UTF-8 d'une URI (`content://` via ContentResolver, `file://` via File). */
+    fun readText(uri: Uri): String? =
+        when (uri.scheme) {
+            "content" ->
+                context.contentResolver
+                    .openInputStream(uri)
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+            "file" ->
+                uri.path?.let { path ->
+                    val file = File(path)
+                    if (file.exists()) file.readText() else null
+                }
+            else -> null
+        }
+
+    /** Écrit [content] en UTF-8 sur une URI (mode "wt" = truncate pour `content://`). */
+    fun writeText(
+        uri: Uri,
+        content: String,
+    ) {
+        when (uri.scheme) {
+            "content" ->
+                context.contentResolver
+                    .openOutputStream(uri, "wt")
+                    ?.bufferedWriter(Charsets.UTF_8)
+                    ?.use { it.write(content) }
+            "file" -> uri.path?.let { File(it).writeText(content) }
+        }
+    }
+
+    /** Résout le nom d'affichage d'une URI (OpenableColumns pour `content://`, lastPathSegment pour `file://`). */
+    fun queryDisplayName(uri: Uri): String? =
+        when (uri.scheme) {
+            "content" ->
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+                }
+            else -> uri.lastPathSegment
+        }
+}
