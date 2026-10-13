@@ -1,11 +1,18 @@
 package com.quarkdown.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -15,7 +22,9 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,15 +35,19 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.quarkdown.android.preview.PreviewScreen
 import com.quarkdown.android.preview.PreviewScrollMemory
 import com.quarkdown.android.preview.PreviewViewModel
+import com.quarkdown.android.preview.SplitEditorPreview
 import com.quarkdown.android.ui.editor.EditorScreen
 import com.quarkdown.android.ui.editor.EditorViewModel
+import com.quarkdown.android.ui.files.RecentsOverlay
 import com.quarkdown.android.ui.settings.SettingsScreen
 
 /**
@@ -50,9 +63,25 @@ fun QuarkdownApp() {
     val previewViewModel: PreviewViewModel = viewModel()
 
     val text by editorViewModel.text.collectAsStateWithLifecycle()
+    val isSaved by editorViewModel.isSaved.collectAsStateWithLifecycle()
     val previewState by previewViewModel.state.collectAsStateWithLifecycle()
     var showPreview by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showRecents by rememberSaveable { mutableStateOf(false) }
+
+    // Launchers SAF : ouvrir un fichier existant, en créer un nouveau.
+    val openLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) editorViewModel.openFromUri(uri)
+        }
+    val createLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("text/plain"),
+        ) { uri ->
+            if (uri != null) editorViewModel.saveToNewUri(uri)
+        }
 
     // Reprise / abandon de la compilation selon la visibilité de l'aperçu.
     LaunchedEffect(showPreview) {
@@ -78,36 +107,75 @@ fun QuarkdownApp() {
     // Scroll de l'aperçu : hoisté ici pour survivre à la destruction de la WebView.
     val previewScrollMemory = remember { PreviewScrollMemory() }
 
+    // En paysage, l'aperçu s'affiche en split view aux côtés de l'éditeur ;
+    // en portrait, il garde l'écran entier. L'aperçu restant visible dans les
+    // deux cas, le debounce de compilation existant s'applique sans changement.
+    val containerSize = LocalWindowInfo.current.containerSize
+    val landscape = containerSize.width > containerSize.height
+
     Box(modifier = Modifier.fillMaxSize()) {
-        if (showPreview) {
-            PreviewScreen(
-                state = previewState,
-                scrollMemory = previewScrollMemory,
-                modifier = Modifier.fillMaxSize(),
+        Column(modifier = Modifier.fillMaxSize()) {
+            FileActionsRow(
+                isSaved = isSaved,
+                onNew = { createLauncher.launch("document.qd") },
+                onOpen = { openLauncher.launch(arrayOf("*/*")) },
+                onSave = { editorViewModel.saveToUri() },
+                onRecents = { showRecents = true },
             )
-        } else {
-            editorStateHolder.SaveableStateProvider(key = "editor") {
-                EditorScreen(viewModel = editorViewModel)
+            Box(modifier = Modifier.weight(1f)) {
+                when {
+                    showPreview && landscape ->
+                        SplitEditorPreview(
+                            editorContent = { editorModifier ->
+                                Box(modifier = editorModifier) {
+                                    editorStateHolder.SaveableStateProvider(key = "editor") {
+                                        EditorScreen(viewModel = editorViewModel)
+                                    }
+                                }
+                            },
+                            previewContent = { previewModifier ->
+                                PreviewScreen(
+                                    state = previewState,
+                                    scrollMemory = previewScrollMemory,
+                                    modifier = previewModifier,
+                                )
+                            },
+                        )
+
+                    showPreview ->
+                        PreviewScreen(
+                            state = previewState,
+                            scrollMemory = previewScrollMemory,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                    else ->
+                        editorStateHolder.SaveableStateProvider(key = "editor") {
+                            EditorScreen(viewModel = editorViewModel)
+                        }
+                }
             }
         }
 
         PreviewToggle(
             showPreview = showPreview,
             onToggle = { showPreview = !showPreview },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(16.dp)
-                .zIndex(20f),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(16.dp)
+                    .zIndex(20f),
         )
 
         SettingsToggle(
             onOpen = { showSettings = true },
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(16.dp)
-                .zIndex(20f),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(16.dp)
+                    .zIndex(20f),
         )
 
         // Au-dessus de l'éditeur et de la preview, sans les démonter (scroll,
@@ -115,11 +183,22 @@ fun QuarkdownApp() {
         if (showSettings) {
             SettingsScreen(
                 onBack = { showSettings = false },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(30f),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(30f),
             )
         }
+
+        RecentsOverlay(
+            visible = showRecents,
+            onOpen = { entry ->
+                showRecents = false
+                editorViewModel.openFromUri(entry.uri.toUri())
+            },
+            onDismiss = { showRecents = false },
+            modifier = Modifier.zIndex(40f),
+        )
     }
 }
 
@@ -164,5 +243,44 @@ private fun SettingsToggle(
             imageVector = Icons.Default.Settings,
             contentDescription = "Réglages",
         )
+    }
+}
+
+/**
+ * Barre d'actions fichier : Nouveau / Ouvrir / Enregistrer / Récents.
+ * L'indicateur ● affiche un état non sauvegardé (dirty).
+ */
+@Composable
+private fun FileActionsRow(
+    isSaved: Boolean,
+    onNew: () -> Unit,
+    onOpen: () -> Unit,
+    onSave: () -> Unit,
+    onRecents: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onNew) { Text("Nouveau") }
+            TextButton(onClick = onOpen) { Text("Ouvrir") }
+            TextButton(onClick = onSave) { Text("Enregistrer") }
+            Spacer(modifier = Modifier.weight(1f))
+            if (!isSaved) {
+                Text(
+                    text = "●",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            TextButton(onClick = onRecents) { Text("Récents") }
+        }
     }
 }
