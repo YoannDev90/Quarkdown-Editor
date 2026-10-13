@@ -16,10 +16,18 @@ import kotlinx.coroutines.launch
  * Instancié sans factory grâce à [AndroidViewModel] : l'instance unique de
  * [SettingsRepository] est partagée avec le thème, donc chaque écriture se
  * répercute immédiatement sur toute l'UI.
+ *
+ * Le constructeur interne permet d'injecter un dépôt de test.
  */
-class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+class SettingsViewModel internal constructor(
+    application: Application,
+    private val repository: SettingsRepository,
+) : AndroidViewModel(application) {
 
-    private val repository = SettingsRepository.getInstance(application)
+    constructor(application: Application) : this(
+        application,
+        SettingsRepository.getInstance(application),
+    )
 
     val settings: StateFlow<AppSettings> = repository.settings.stateIn(
         scope = viewModelScope,

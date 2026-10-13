@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
@@ -19,15 +18,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.quarkdown.android.util.AppSettings
 import com.quarkdown.android.util.SettingsRepository
-
-/**
- * Dépôt de préférences partagé, fourni par [QuarkdownTheme].
- * Écrit par `SettingsViewModel`, lu par le thème (couleurs dynamiques) et
- * par les écrans qui ont besoin d'autres clés.
- */
-val LocalSettingsRepository = staticCompositionLocalOf<SettingsRepository> {
-    error("LocalSettingsRepository non fourni : envelopper l'UI dans QuarkdownTheme")
-}
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF3D5A80),
@@ -81,7 +71,6 @@ fun QuarkdownTheme(
     }
 
     CompositionLocalProvider(
-        LocalSettingsRepository provides settingsRepository,
         LocalEditorFontSize provides settings.editorFontSize.sp,
         LocalEditorWordWrap provides settings.editorWordWrap,
     ) {
