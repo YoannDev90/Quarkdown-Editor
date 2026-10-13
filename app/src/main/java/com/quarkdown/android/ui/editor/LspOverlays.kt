@@ -1,5 +1,6 @@
 package com.quarkdown.android.ui.editor
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -22,14 +23,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
@@ -50,6 +58,7 @@ import org.eclipse.lsp4j.InsertTextFormat
 import org.eclipse.lsp4j.SymbolKind
 import org.eclipse.lsp4j.TextEdit
 import org.eclipse.lsp4j.jsonrpc.messages.Either
+import kotlin.math.roundToInt
 
 /*
  * Couches LSP de l'éditeur : transformation de diagnostic, popup de complétion,
@@ -62,7 +71,6 @@ class DiagnosticsVisualTransformation(
     private val diagnostics: List<Diagnostic>,
     private val colors: ColorScheme,
 ) : VisualTransformation {
-
     override fun filter(text: AnnotatedString): TransformedText {
         if (diagnostics.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
         val source = text.text
@@ -88,12 +96,16 @@ class DiagnosticsVisualTransformation(
         private val Warning = Color(0xFFF57C00)
         private val Info = Color(0xFF1E88E5)
 
-        fun colorFor(severity: DiagnosticSeverity?, colors: ColorScheme): Color = when (severity) {
-            DiagnosticSeverity.Error -> colors.error
-            DiagnosticSeverity.Warning -> Warning
-            DiagnosticSeverity.Information -> Info
-            else -> colors.outline
-        }
+        fun colorFor(
+            severity: DiagnosticSeverity?,
+            colors: ColorScheme,
+        ): Color =
+            when (severity) {
+                DiagnosticSeverity.Error -> colors.error
+                DiagnosticSeverity.Warning -> Warning
+                DiagnosticSeverity.Information -> Info
+                else -> colors.outline
+            }
     }
 }
 
@@ -106,7 +118,6 @@ class DiagnosticsVisualTransformation(
 class CompositeVisualTransformation(
     private val transformations: List<VisualTransformation>,
 ) : VisualTransformation {
-
     constructor(vararg transformations: VisualTransformation) : this(transformations.toList())
 
     override fun filter(text: AnnotatedString): TransformedText {
@@ -115,13 +126,14 @@ class CompositeVisualTransformation(
         for (transformation in transformations) {
             val filtered = transformation.filter(current)
             val previous = mapping
-            mapping = object : OffsetMapping {
-                override fun originalToTransformed(offset: Int): Int =
-                    filtered.offsetMapping.originalToTransformed(previous.originalToTransformed(offset))
+            mapping =
+                object : OffsetMapping {
+                    override fun originalToTransformed(offset: Int): Int =
+                        filtered.offsetMapping.originalToTransformed(previous.originalToTransformed(offset))
 
-                override fun transformedToOriginal(offset: Int): Int =
-                    previous.transformedToOriginal(filtered.offsetMapping.transformedToOriginal(offset))
-            }
+                    override fun transformedToOriginal(offset: Int): Int =
+                        previous.transformedToOriginal(filtered.offsetMapping.transformedToOriginal(offset))
+                }
             current = filtered.text
         }
         return TransformedText(current, mapping)
@@ -132,32 +144,34 @@ class CompositeVisualTransformation(
  * Long-press détecté même si le champ de texte consomme le geste
  * (`requireUnconsumed = false`), sans bloquer les taps/clics normaux.
  */
-fun Modifier.lspLongPress(onLongPress: () -> Unit): Modifier = pointerInput(onLongPress) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val downPosition = down.position
-        val pointerId = down.id
-        val longPressed = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Main)
-                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                if (!change.pressed) break
-                if ((change.position - downPosition).getDistance() > viewConfiguration.touchSlop) break
-            }
-        } == null
+fun Modifier.lspLongPress(onLongPress: () -> Unit): Modifier =
+    pointerInput(onLongPress) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val downPosition = down.position
+            val pointerId = down.id
+            val longPressed =
+                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) break
+                        if ((change.position - downPosition).getDistance() > viewConfiguration.touchSlop) break
+                    }
+                } == null
 
-        if (longPressed) {
-            onLongPress()
-            // Empêche le menu de sélection du champ pendant la lecture du hover.
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Main)
-                val change = event.changes.firstOrNull { it.id == pointerId }
-                event.changes.forEach { it.consume() }
-                if (change == null || !change.pressed) break
+            if (longPressed) {
+                onLongPress()
+                // Empêche le menu de sélection du champ pendant la lecture du hover.
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val change = event.changes.firstOrNull { it.id == pointerId }
+                    event.changes.forEach { it.consume() }
+                    if (change == null || !change.pressed) break
+                }
             }
         }
     }
-}
 
 @Composable
 fun CompletionListPopup(
@@ -177,10 +191,11 @@ fun CompletionListPopup(
                 val item = completions[index]
                 val documentation = remember(item) { item.documentationText() }
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelected(item) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelected(item) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -235,10 +250,10 @@ fun HoverCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = content,
+                text = buildHoverMarkdown(content, MaterialTheme.colorScheme),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 8,
+                maxLines = 12,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
@@ -247,9 +262,140 @@ fun HoverCard(
     }
 }
 
+/*
+ * --- Hover markdown ---------------------------------------------------------
+ * Le serveur renvoie la doc stdlib en markdown. Plutôt qu'une WebView,
+ * un mini-renderer suffit pour la doc de fonctions (gras, italique, code,
+ * titres, listes, liens) : léger, synchrone, sans dépendance.
+ */
+
+private val INLINE_MARKDOWN = Regex("""(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(\[[^\]]+\]\([^)]+\))""")
+private val HEADING_MARKDOWN = Regex("""^#{1,6}\s+(.*)$""")
+private val LIST_MARKDOWN = Regex("""^\s*(?:[-*+]|\d+\.)\s+(.*)$""")
+
+/** Styles partagés du renderer markdown (pur, testable hors composition). */
+private object MarkdownStyles {
+    val Code =
+        SpanStyle(
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            background = Color(0x22808080),
+        )
+    val Bold = SpanStyle(fontWeight = FontWeight.Bold)
+    val Italic = SpanStyle(fontStyle = FontStyle.Italic)
+    val Link = SpanStyle(textDecoration = TextDecoration.Underline)
+}
+
+/**
+ * Met en forme une chaîne markdown légère en [AnnotatedString] :
+ * titres `#`, listes `-`/`1.`, blocs ` ``` `, gras `**`, italique `*`,
+ * code inline `` ` ``, liens `[texte](url)` (texte conservé, url ignorée).
+ */
+internal fun buildHoverMarkdown(
+    content: String,
+    colors: ColorScheme,
+): AnnotatedString {
+    val builder = AnnotatedString.Builder()
+    var inCodeBlock = false
+    content.lineSequence().forEachIndexed { index, rawLine ->
+        if (index > 0) builder.append('\n')
+        val trimmed = rawLine.trim()
+        when {
+            trimmed.startsWith("```") -> inCodeBlock = !inCodeBlock
+            inCodeBlock -> builder.appendWithStyle(MarkdownStyles.Code, rawLine)
+            HEADING_MARKDOWN.matches(rawLine) -> {
+                val heading =
+                    HEADING_MARKDOWN
+                        .find(rawLine)
+                        ?.groups
+                        ?.get(1)
+                        ?.value
+                        .orEmpty()
+                builder.appendWithStyle(MarkdownStyles.Bold, heading)
+            }
+            LIST_MARKDOWN.matches(rawLine) -> {
+                val item =
+                    LIST_MARKDOWN
+                        .find(rawLine)
+                        ?.groups
+                        ?.get(1)
+                        ?.value
+                        .orEmpty()
+                builder.append("• ")
+                builder.appendInlineMarkdown(item, colors)
+            }
+            else -> builder.appendInlineMarkdown(rawLine, colors)
+        }
+    }
+    return builder.toAnnotatedString()
+}
+
+private fun AnnotatedString.Builder.appendInlineMarkdown(
+    text: String,
+    colors: ColorScheme,
+) {
+    var last = 0
+    for (match in INLINE_MARKDOWN.findAll(text)) {
+        if (match.range.first > last) append(text.substring(last, match.range.first))
+        val token = match.value
+        when {
+            token.startsWith("`") -> appendWithStyle(MarkdownStyles.Code, token.removeSurrounding("`"))
+            token.startsWith("**") -> appendWithStyle(MarkdownStyles.Bold, token.removeSurrounding("**"))
+            token.startsWith("*") -> appendWithStyle(MarkdownStyles.Italic, token.removeSurrounding("*"))
+            else -> {
+                val label = token.substringAfter('[').substringBefore(']')
+                appendWithStyle(MarkdownStyles.Link.copy(color = colors.primary), label)
+            }
+        }
+        last = match.range.last + 1
+    }
+    if (last < text.length) append(text.substring(last))
+}
+
+private fun AnnotatedString.Builder.appendWithStyle(
+    style: SpanStyle,
+    text: String,
+) {
+    val token = pushStyle(style)
+    append(text)
+    pop(token)
+}
+
+/**
+ * Défile [this] (conteneur vertical de l'éditeur) pour amener l'offset texte
+ * [cursorOffset] à l'écran : convertit le rectangle curseur (post-transformation,
+ * offsets identiques) en coordonnées viewport via [fieldCoordinates] →
+ * [rootCoordinates], puis cible `scroll + y - marginPx`.
+ *
+ * Deux passes : la première approximation est affinée après remesure.
+ */
+suspend fun ScrollState.scrollToTextOffset(
+    layoutResult: TextLayoutResult?,
+    fieldCoordinates: LayoutCoordinates?,
+    rootCoordinates: LayoutCoordinates?,
+    cursorOffset: Int,
+    marginPx: Float,
+) {
+    repeat(2) { pass ->
+        if (pass > 0) withFrameNanos { } // laisse la frame se remesurer
+        val result = layoutResult ?: return@repeat
+        val field = fieldCoordinates ?: return@repeat
+        val root = rootCoordinates ?: return@repeat
+        val offset = cursorOffset.coerceIn(0, result.layoutInput.text.length)
+        val cursorRect = runCatching { result.getCursorRect(offset) }.getOrNull() ?: return@repeat
+        val cursorInViewport = field.localPositionOf(root, Offset(cursorRect.left, cursorRect.top))
+        val target = (value + cursorInViewport.y - marginPx).coerceIn(0f, maxValue.toFloat())
+        if (kotlin.math.abs(target - value) < 1f) return
+        scrollTo(target.roundToInt())
+    }
+}
+
 /**
  * Barre d'état LSP : état du serveur, compteur de diagnostics, hover manuel,
  * et (optionnels) go-to-definition + liste de symboles.
+ *
+ * [isSaved] (nullable) affiche un indicateur dirty/saved : `●` rouge si non
+ * sauvegardé, `✓` discret si sauvegardé. Null = pas d'indicateur (compat).
  *
  * [onDefinition] et [onSymbols] sont nullables : les boutons correspondants
  * ne s'affichent que si le call site les fournit, ce qui garde compatibles
@@ -261,6 +407,7 @@ fun LspStatusBar(
     diagnosticCount: Int,
     notice: String?,
     onHover: () -> Unit,
+    isSaved: Boolean? = null,
     onDefinition: (() -> Unit)? = null,
     onSymbols: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -279,6 +426,18 @@ fun LspStatusBar(
                 text = if (ready) "LSP prêt" else "LSP…",
                 style = MaterialTheme.typography.labelSmall,
             )
+            if (isSaved != null) {
+                Text(
+                    text = if (isSaved) "✓" else "●",
+                    style = MaterialTheme.typography.labelSmall,
+                    color =
+                        if (isSaved) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                )
+            }
             if (diagnosticCount > 0) {
                 Text(
                     text = "$diagnosticCount problème(s)",
@@ -341,10 +500,11 @@ fun DefinitionChoicePopup(
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelected(choice) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSelected(choice) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                         )
                         if (index < choices.lastIndex) HorizontalDivider()
                     }
@@ -390,14 +550,18 @@ fun SymbolsPopup(
                     LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         items(symbols.size) { index ->
                             val symbol = symbols[index]
-                            val line = (symbol.selectionRange?.start?.line
-                                ?: symbol.range?.start?.line ?: 0) + 1
+                            val line =
+                                (
+                                    symbol.selectionRange?.start?.line
+                                        ?: symbol.range?.start?.line ?: 0
+                                ) + 1
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelected(symbol) }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelected(symbol) }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Text(
                                     text = symbolIcon(symbol),
@@ -428,8 +592,7 @@ fun SymbolsPopup(
 }
 
 /** Préfixe par type de symbole : `#` pour un titre, `.` pour une commande. */
-private fun symbolIcon(symbol: DocumentSymbol): String =
-    if (symbol.kind == SymbolKind.Function) "." else "#"
+private fun symbolIcon(symbol: DocumentSymbol): String = if (symbol.kind == SymbolKind.Function) "." else "#"
 
 /**
  * Applique un [CompletionItem] au texte courant : `textEdit`/`InsertReplaceEdit`
@@ -438,7 +601,10 @@ private fun symbolIcon(symbol: DocumentSymbol): String =
  * Les placeholders de snippet `${1:def}` sont remplacés par leur texte par défaut,
  * et le premier est sélectionné pour que la saisie le remplace.
  */
-fun applyCompletion(value: TextFieldValue, item: CompletionItem): TextFieldValue {
+fun applyCompletion(
+    value: TextFieldValue,
+    item: CompletionItem,
+): TextFieldValue {
     val text = value.text
     val cursor = value.selection.end.coerceIn(0, text.length)
     val (rawStart, rawEnd) = completionRange(item, text, cursor)
@@ -448,17 +614,22 @@ fun applyCompletion(value: TextFieldValue, item: CompletionItem): TextFieldValue
     val replaced = text.substring(0, start) + insertion.text + text.substring(end)
 
     val placeholderOffset = insertion.placeholderOffset
-    val selection = if (placeholderOffset < 0) {
-        TextRange(start + insertion.text.length)
-    } else {
-        val from = start + placeholderOffset
-        val to = from + insertion.placeholderLength
-        if (from == to) TextRange(from) else TextRange(from, to)
-    }
+    val selection =
+        if (placeholderOffset < 0) {
+            TextRange(start + insertion.text.length)
+        } else {
+            val from = start + placeholderOffset
+            val to = from + insertion.placeholderLength
+            if (from == to) TextRange(from) else TextRange(from, to)
+        }
     return TextFieldValue(text = replaced, selection = selection)
 }
 
-private fun completionRange(item: CompletionItem, text: String, cursor: Int): Pair<Int, Int> {
+private fun completionRange(
+    item: CompletionItem,
+    text: String,
+    cursor: Int,
+): Pair<Int, Int> {
     val edit: Either<TextEdit, InsertReplaceEdit>? = item.textEdit
     when {
         edit != null && edit.isLeft -> {
@@ -479,7 +650,10 @@ private fun completionRange(item: CompletionItem, text: String, cursor: Int): Pa
     return wordRange(text, cursor)
 }
 
-private fun wordRange(text: String, cursor: Int): Pair<Int, Int> {
+private fun wordRange(
+    text: String,
+    cursor: Int,
+): Pair<Int, Int> {
     var start = cursor
     while (start > 0 && text[start - 1].isCompletionWordChar()) start--
     return start to cursor
@@ -499,14 +673,18 @@ private data class Insertion(
 
 private fun completionInsertion(item: CompletionItem): Insertion {
     val edit: Either<TextEdit, InsertReplaceEdit>? = item.textEdit
-    val raw = when {
-        edit != null && edit.isLeft -> edit.left?.newText
-        edit != null && edit.isRight -> edit.right?.newText
-        else -> item.insertText
-    } ?: item.label ?: ""
+    val raw =
+        when {
+            edit != null && edit.isLeft -> edit.left?.newText
+            edit != null && edit.isRight -> edit.right?.newText
+            else -> item.insertText
+        } ?: item.label ?: ""
 
-    return if (item.insertTextFormat == InsertTextFormat.Snippet) stripSnippet(raw)
-    else Insertion(raw)
+    return if (item.insertTextFormat == InsertTextFormat.Snippet) {
+        stripSnippet(raw)
+    } else {
+        Insertion(raw)
+    }
 }
 
 private val SNIPPET_PLACEHOLDER = Regex("""\$\{(\d+)(?::([^}]*))?\}|\$(\d+)""")
