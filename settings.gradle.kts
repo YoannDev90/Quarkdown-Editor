@@ -16,57 +16,28 @@ dependencyResolutionManagement {
 
 // ---------------------------------------------------------------------------
 // Quarkdown en source (pas de jars pré-compilés).
-// Clone piné sur v2.6.4, patch ICU (} literal), puis includeBuild.
+// Checkout piné sur le merge de la PR ICU Android (main), puis includeBuild.
 // ---------------------------------------------------------------------------
-val quarkdownVersion = "v2.6.4"
+// e54eb61 = merge de iamgio/quarkdown#737 (escape } pour ICU Android).
+val quarkdownRef = "e54eb619260a1239b3079e928d588674f7aec6ff"
 val quarkdownDir = file("quarkdown-src")
 
 if (!quarkdownDir.resolve("settings.gradle.kts").isFile) {
     quarkdownDir.deleteRecursively()
-    val git = listOf(
-        "git",
-        "clone",
-        "--depth",
-        "1",
-        "--branch",
-        quarkdownVersion,
-        "https://github.com/iamgio/quarkdown.git",
-        quarkdownDir.absolutePath,
+    val commands = listOf(
+        listOf("git", "init", quarkdownDir.absolutePath),
+        listOf("git", "-C", quarkdownDir.absolutePath, "remote", "add", "origin", "https://github.com/iamgio/quarkdown.git"),
+        listOf("git", "-C", quarkdownDir.absolutePath, "fetch", "--depth", "1", "origin", quarkdownRef),
+        listOf("git", "-C", quarkdownDir.absolutePath, "checkout", "FETCH_HEAD"),
     )
-    val result = ProcessBuilder(git)
-        .directory(rootDir)
-        .redirectErrorStream(true)
-        .start()
-    val out = result.inputStream.bufferedReader().readText()
-    val code = result.waitFor()
-    check(code == 0) { "git clone quarkdown failed (exit $code):\n$out" }
-}
-
-// Patch source ICU : java.util.regex sur Android rejette `}` non échappé.
-// OpenJDK l'accepte ; c'est un bug upstream (lexer/syntaxe regex).
-run {
-    val css = quarkdownDir.resolve(
-        "quarkdown-stdlib/src/commonMain/kotlin/com/quarkdown/stdlib/internal/Css.kt",
-    )
-    if (css.isFile) {
-        val original = css.readText()
-        // (?=}) → (?=\}) : } doit être échappé hors classe / quantificateur sous ICU.
-        val patched = original.replace("(;|(?=}))", "(;|(?=\\}))")
-        if (patched != original) {
-            css.writeText(patched)
-        }
-    }
-
-    // Host JDK 21 vs kotlin jvmTarget 17 du projet Quarkdown.
-    val props = quarkdownDir.resolve("gradle.properties")
-    if (props.isFile) {
-        val text = props.readText()
-        if (!text.contains("kotlin.jvm.target.validation.mode")) {
-            props.appendText(
-                "\n# Host JDK 21 vs kotlin jvmTarget 17 : ignore le mismatch.\n" +
-                    "kotlin.jvm.target.validation.mode=ignore\n",
-            )
-        }
+    for (cmd in commands) {
+        val result = ProcessBuilder(cmd)
+            .directory(rootDir)
+            .redirectErrorStream(true)
+            .start()
+        val out = result.inputStream.bufferedReader().readText()
+        val code = result.waitFor()
+        check(code == 0) { "git clone quarkdown failed (${cmd.joinToString(" ")}):\n$out" }
     }
 }
 
