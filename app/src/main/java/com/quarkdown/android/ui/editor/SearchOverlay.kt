@@ -22,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -78,16 +80,27 @@ fun SearchOverlay(
                         TextButton(
                             onClick = { controller.previous() },
                             enabled = state.matches.isNotEmpty(),
-                        ) { Text("↑") }
+                        ) {
+                            Text(
+                                text = "↑",
+                                modifier = Modifier.semantics { contentDescription = "Correspondance précédente" },
+                            )
+                        }
                         TextButton(
                             onClick = { controller.next() },
                             enabled = state.matches.isNotEmpty(),
-                        ) { Text("↓") }
+                        ) {
+                            Text(
+                                text = "↓",
+                                modifier = Modifier.semantics { contentDescription = "Correspondance suivante" },
+                            )
+                        }
                         TextButton(
                             onClick = { controller.setCaseSensitive(!state.caseSensitive, value.text) },
                         ) {
                             Text(
                                 text = "Aa",
+                                modifier = Modifier.semantics { contentDescription = "Sensible à la casse" },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (state.caseSensitive) {
                                     MaterialTheme.colorScheme.primary
@@ -99,6 +112,7 @@ fun SearchOverlay(
                         TextButton(onClick = { controller.setUseRegex(!state.useRegex, value.text) }) {
                             Text(
                                 text = ".*",
+                                modifier = Modifier.semantics { contentDescription = "Expressions régulières" },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (state.useRegex) {
                                     MaterialTheme.colorScheme.primary
@@ -130,7 +144,12 @@ fun SearchOverlay(
                             onClick = {
                                 val updated = controller.replaceAll(value.text)
                                 if (updated != value.text) {
-                                    onValueChange(TextFieldValue(updated, selection = value.selection))
+                                    // La sélection d'origine n'est plus valide après
+                                    // remplacement global : on la clamp sur la nouvelle
+                                    // longueur (contrairement à replaceCurrent qui place
+                                    // le curseur à la fin du remplacement).
+                                    val clamped = value.selection.start.coerceIn(0, updated.length)
+                                    onValueChange(TextFieldValue(updated, selection = TextRange(clamped)))
                                 }
                             },
                             enabled = state.matches.isNotEmpty(),
@@ -211,22 +230,26 @@ private fun SearchFieldRow(
  * Surlignage des correspondances de recherche (fond), sans décalage d'offset :
  * à placer en dernière transformation de la `CompositeVisualTransformation`
  * pour prévaloir sur la coloration tree-sitter.
+ *
+ * Les longueurs viennent de [SearchState.matchLengths] (vraies plages),
+ * pas de `query.length` — faux en mode regex (`a+` sur "aaa" = 3, pas 2).
  */
 class SearchHighlightTransformation(
     private val matches: List<Int>,
-    private val queryLength: Int,
+    private val matchLengths: List<Int>,
     private val currentIndex: Int,
     private val colors: ColorScheme,
 ) : VisualTransformation {
 
     override fun filter(text: AnnotatedString): TransformedText {
-        if (matches.isEmpty() || queryLength <= 0) {
+        if (matches.isEmpty()) {
             return TransformedText(text, OffsetMapping.Identity)
         }
         val builder = AnnotatedString.Builder().apply { append(text) }
         val end = text.length
         for ((index, start) in matches.withIndex()) {
-            val to = (start + queryLength).coerceAtMost(end)
+            val length = matchLengths.getOrElse(index) { 0 }
+            val to = (start + length).coerceAtMost(end)
             if (start >= end || to <= start) continue
             val alpha = if (index == currentIndex) 0.75f else 0.35f
             builder.addStyle(SpanStyle(background = colors.tertiary.copy(alpha = alpha)), start, to)

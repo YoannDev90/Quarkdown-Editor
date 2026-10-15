@@ -146,6 +146,31 @@ class SearchControllerTest {
     }
 
     @Test
+    fun `matchLengths - longueurs regex variables`() {
+        controller.setUseRegex(true, "aaa b aa")
+        controller.setQuery("a+", "aaa b aa")
+
+        assertEquals(listOf(0, 6), controller.state.value.matches)
+        // Vraies plages (3 et 2), pas query.length (= 2) pour les deux.
+        assertEquals(listOf(3, 2), controller.state.value.matchLengths)
+    }
+
+    @Test
+    fun `matchLengths - littéral égale longueur de la requête`() {
+        controller.find("foo bar foo", "foo")
+
+        assertEquals(listOf(3, 3), controller.state.value.matchLengths)
+    }
+
+    @Test
+    fun `currentMatchLength - suit matchLengths`() {
+        controller.setUseRegex(true, "aaa")
+        controller.setQuery("a+", "aaa")
+
+        assertEquals(3, controller.currentMatchLength())
+    }
+
+    @Test
     fun `mode regex - remplacement avec groupes`() {
         controller.setUseRegex(true, "a1b22c")
         controller.setQuery("(\\d+)", "a1b22c")

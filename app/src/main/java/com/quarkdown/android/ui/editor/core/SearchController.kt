@@ -12,6 +12,12 @@ data class SearchState(
     val useRegex: Boolean = false,
     /** Offsets de début des correspondances dans le texte. */
     val matches: List<Int> = emptyList(),
+    /**
+     * Longueurs réelles de chaque correspondance (aligné sur [matches]).
+     * Variables en mode regex (`a+` → 3 sur "aaa") — contrairement à
+     * `query.length`, faux hors littéral.
+     */
+    val matchLengths: List<Int> = emptyList(),
     /** Index de la correspondance courante dans [matches] ; -1 si aucune. */
     val currentIndex: Int = -1,
 )
@@ -28,9 +34,6 @@ class SearchController {
 
     private val _state = MutableStateFlow(SearchState())
     val state: StateFlow<SearchState> = _state.asStateFlow()
-
-    /** Plages détaillées des correspondances courantes. */
-    private var ranges: List<IntRange> = emptyList()
 
     fun setQuery(query: String, text: String) {
         _state.value = _state.value.copy(query = query)
@@ -75,7 +78,7 @@ class SearchController {
 
     /** Longueur de la correspondance courante (0 si aucune). */
     fun currentMatchLength(): Int =
-        ranges.getOrNull(_state.value.currentIndex)?.let { it.last - it.first + 1 } ?: 0
+        _state.value.matchLengths.getOrNull(_state.value.currentIndex) ?: 0
 
     /**
      * Remplace la correspondance courante de [text] par [replacement] et
@@ -112,7 +115,6 @@ class SearchController {
 
     /** Ferme la recherche : efface la requête et les correspondances. */
     fun clear() {
-        ranges = emptyList()
         _state.value = SearchState()
     }
 
@@ -126,14 +128,14 @@ class SearchController {
     private fun refresh(text: String, resetIndex: Boolean): List<Int> {
         val state = _state.value
         val found = matchesFor(text)
-        ranges = found
         val matches = found.map { it.first }
+        val lengths = found.map { it.last - it.first + 1 }
         val index = when {
             matches.isEmpty() -> -1
             resetIndex -> 0
             else -> state.currentIndex.coerceIn(0, matches.lastIndex)
         }
-        _state.value = state.copy(matches = matches, currentIndex = index)
+        _state.value = state.copy(matches = matches, matchLengths = lengths, currentIndex = index)
         return matches
     }
 
