@@ -42,13 +42,21 @@ sealed interface PreviewState {
 /**
  * Pilote la compilation de la preview : debounce à l'édition, annulation de la compilation
  * en cours avant chaque relance, état exposé à l'UI.
+ *
+ * Le constructeur interne permet d'injecter un [SettingsRepository] de test
+ * (debounce personnalisé vérifiable sans singleton applicatif).
  */
-class PreviewViewModel(application: Application) : AndroidViewModel(application) {
+class PreviewViewModel internal constructor(
+    application: Application,
+    private val settingsRepository: SettingsRepository,
+) : AndroidViewModel(application) {
+
+    constructor(application: Application) : this(
+        application,
+        SettingsRepository.getInstance(application),
+    )
 
     private val compiler = QdCompiler(application)
-
-    /** Réglages partagés : debounce de recompilation éditable depuis l'écran Réglages. */
-    private val settingsRepository = SettingsRepository.getInstance(application)
 
     /** Dossier de sortie isolé par instance de ViewModel. */
     private val outDir = File(application.cacheDir, "preview/${UUID.randomUUID()}")

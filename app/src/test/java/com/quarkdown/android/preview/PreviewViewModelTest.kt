@@ -1,8 +1,13 @@
 package com.quarkdown.android.preview
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import com.quarkdown.android.util.SettingsRepository
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
@@ -13,7 +18,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -25,6 +32,9 @@ import org.robolectric.RuntimeEnvironment
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PreviewViewModelTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     private val scheduler = TestCoroutineScheduler()
     private val dispatcher = StandardTestDispatcher(scheduler)
@@ -52,6 +62,19 @@ class PreviewViewModelTest {
             }
             Thread.sleep(10)
         }
+    }
+
+    /** Dépôt de réglages isolé avec un debounce pré-écrit (injecté au ViewModel). */
+    private suspend fun createRepository(debounceMs: Long): SettingsRepository {
+        val file = File(tmp.newFolder(), "settings.preferences_pb")
+        val store: DataStore<Preferences> = PreferenceDataStoreFactory.create { file }
+        val repository = SettingsRepository(store)
+        repository.setPreviewDebounce(debounceMs)
+        // Pré-chauffe DataStore : la première lecture touche le disque, les
+        // suivantes sont servies depuis le cache (indispensable pour la mesure
+        // en temps virtuel ci-dessous).
+        repository.previewDebounceMs.first()
+        return repository
     }
 
     @Test
@@ -166,5 +189,27 @@ class PreviewViewModelTest {
         waitFor { (viewModel.state.value as? PreviewState.Content)?.version == 3L }
 
         assertEquals(3L, (viewModel.state.value as PreviewState.Content).version)
+    }
+
+    @Test
+    fun `onTextChanged - debounce custom du dépôt remplace le défaut`() = runTest(dispatcher) {
+        val viewModel = PreviewViewModel(application, createRepository(debounceMs = 250L))
+        viewModel.onVisible("# Premier")
+        waitFor { viewModel.state.value is PreviewState.Content }
+
+        viewModel.onTextChanged("# Deuxième")
+        // Laisse la lecture DataStore (IO réelle) terminer avant de mesurer.
+        Thread.sleep(50)
+        scheduler.runCurrent()
+
+        // Sous le réglage (250 ms) : pas encore de recompilation.
+        scheduler.advanceTimeBy(200)
+        scheduler.runCurrent()
+        assertEquals(1L, (viewModel.state.value as PreviewState.Content).version)
+
+        // Au-delà de 250 ms mais sous le défaut 500 ms : la recompilation part.
+        scheduler.advanceTimeBy(100)
+        scheduler.runCurrent()
+        waitFor { (viewModel.state.value as? PreviewState.Content)?.version == 2L }
     }
 }
