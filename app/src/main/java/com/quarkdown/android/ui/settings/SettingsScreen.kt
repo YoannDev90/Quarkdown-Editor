@@ -87,9 +87,11 @@ fun SettingsScreen(
                 fontSize = settings.editorFontSize,
                 wordWrap = settings.editorWordWrap,
                 autoClose = settings.autoCloseBrackets,
+                autoIndent = settings.autoIndent,
                 onFontSizeChange = viewModel::setFontSize,
                 onWordWrapChange = viewModel::setWordWrap,
                 onAutoCloseChange = viewModel::setAutoCloseBrackets,
+                onAutoIndentChange = viewModel::setAutoIndent,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             PreviewSection(
@@ -112,9 +114,11 @@ private fun EditorSection(
     fontSize: Float,
     wordWrap: Boolean,
     autoClose: Boolean,
+    autoIndent: Boolean,
     onFontSizeChange: (Int) -> Unit,
     onWordWrapChange: (Boolean) -> Unit,
     onAutoCloseChange: (Boolean) -> Unit,
+    onAutoIndentChange: (Boolean) -> Unit,
 ) {
     SettingsSection(title = "Éditeur") {
         var pendingFontSize by remember(fontSize) { mutableFloatStateOf(fontSize) }
@@ -141,6 +145,12 @@ private fun EditorSection(
             supporting = "Complete (, [, { et les guillemets",
         ) {
             Switch(checked = autoClose, onCheckedChange = onAutoCloseChange)
+        }
+        SettingsRow(
+            title = "Indentation automatique",
+            supporting = "Reprend l'indentation de la ligne précédente",
+        ) {
+            Switch(checked = autoIndent, onCheckedChange = onAutoIndentChange)
         }
     }
 }

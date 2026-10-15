@@ -82,6 +82,7 @@ class SettingsViewModelTest {
         assertTrue(settings.useDynamicColor)
         assertTrue(settings.editorWordWrap)
         assertTrue(settings.autoCloseBrackets)
+        assertTrue(settings.autoIndent)
     }
 
     @Test
@@ -132,6 +133,16 @@ class SettingsViewModelTest {
         viewModel.setAutoCloseBrackets(false)
 
         assertEventually { !repository.settings.first().autoCloseBrackets }
+    }
+
+    @Test
+    fun `setAutoIndent - propage au dépôt`() = runTest(dispatcher) {
+        val repository = createRepository()
+        val viewModel = SettingsViewModel(application, repository)
+
+        viewModel.setAutoIndent(false)
+
+        assertEventually { !repository.settings.first().autoIndent }
     }
 
     @Test

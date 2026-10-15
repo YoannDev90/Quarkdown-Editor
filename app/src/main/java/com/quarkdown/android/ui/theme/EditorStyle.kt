@@ -28,3 +28,11 @@ val LocalEditorWordWrap = staticCompositionLocalOf { true }
  * et conditionne `applyAutoClose` à cette valeur.
  */
 val LocalEditorAutoClose = staticCompositionLocalOf { true }
+
+/**
+ * Indentation automatique au retour à la ligne, pilotée par les réglages.
+ *
+ * Fourni par [QuarkdownTheme] : l'éditeur lit `LocalEditorAutoIndent.current`
+ * et conditionne `applyAutoIndent` à cette valeur.
+ */
+val LocalEditorAutoIndent = staticCompositionLocalOf { true }

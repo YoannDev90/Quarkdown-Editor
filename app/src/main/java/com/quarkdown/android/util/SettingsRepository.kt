@@ -29,6 +29,7 @@ data class AppSettings(
     val useDynamicColor: Boolean = true,
     val editorWordWrap: Boolean = true,
     val autoCloseBrackets: Boolean = true,
+    val autoIndent: Boolean = true,
 )
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -41,6 +42,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_DYNAMIC_COLOR = stringPreferencesKey("use_dynamic_color")
         private val KEY_WORD_WRAP = booleanPreferencesKey("editor_word_wrap")
         private val KEY_AUTO_CLOSE = booleanPreferencesKey("editor_auto_close")
+        private val KEY_AUTO_INDENT = booleanPreferencesKey("auto_indent")
         private val KEY_RECENT_DOCS = stringSetPreferencesKey("recent_documents")
 
         /** Taille de police par défaut de l'éditeur. */
@@ -73,6 +75,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             useDynamicColor = prefs[KEY_DYNAMIC_COLOR]?.toBoolean() ?: true,
             editorWordWrap = prefs[KEY_WORD_WRAP] ?: true,
             autoCloseBrackets = prefs[KEY_AUTO_CLOSE] ?: true,
+            autoIndent = prefs[KEY_AUTO_INDENT] ?: true,
         )
     }
 
@@ -90,6 +93,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     /** Fermeture automatique des paires de parenthèses/accolades/guillemets. */
     val autoCloseBrackets: Flow<Boolean> = settings.map { it.autoCloseBrackets }
+
+    /** Indentation automatique au retour à la ligne. */
+    val autoIndent: Flow<Boolean> = settings.map { it.autoIndent }
 
     val recentDocuments: Flow<List<RecentDocument>> = dataStore.data.map { prefs ->
         prefs[KEY_RECENT_DOCS]
@@ -116,6 +122,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setAutoCloseBrackets(enabled: Boolean) {
         dataStore.edit { it[KEY_AUTO_CLOSE] = enabled }
+    }
+
+    suspend fun setAutoIndent(enabled: Boolean) {
+        dataStore.edit { it[KEY_AUTO_INDENT] = enabled }
     }
 
     suspend fun addRecentDocument(name: String, uri: String? = null) {

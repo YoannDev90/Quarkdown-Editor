@@ -59,4 +59,9 @@ class SettingsViewModel internal constructor(
     fun setAutoCloseBrackets(enabled: Boolean) {
         viewModelScope.launch { repository.setAutoCloseBrackets(enabled) }
     }
+
+    /** Indentation automatique au retour à la ligne. */
+    fun setAutoIndent(enabled: Boolean) {
+        viewModelScope.launch { repository.setAutoIndent(enabled) }
+    }
 }

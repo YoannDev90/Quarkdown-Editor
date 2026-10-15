@@ -59,6 +59,7 @@ import com.quarkdown.android.ui.editor.core.applyAutoIndent
 import com.quarkdown.android.ui.editor.core.computeLineNumbers
 import com.quarkdown.android.ui.editor.core.editorUndoRedoShortcuts
 import com.quarkdown.android.ui.theme.LocalEditorAutoClose
+import com.quarkdown.android.ui.theme.LocalEditorAutoIndent
 import com.quarkdown.android.ui.theme.LocalEditorFontSize
 import com.quarkdown.android.ui.theme.LocalEditorWordWrap
 import kotlinx.coroutines.delay
@@ -175,6 +176,7 @@ fun EditorScreen(
     val editorLineHeight = editorFontSize * 1.45f
     val wordWrap = LocalEditorWordWrap.current
     val autoClose = LocalEditorAutoClose.current
+    val autoIndent = LocalEditorAutoIndent.current
     val horizontalScrollState = rememberScrollState()
 
     var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -395,9 +397,11 @@ fun EditorScreen(
                                 onValueChange = { newValue ->
                                     val previous = value
                                     val withClose = if (autoClose) applyAutoClose(previous, newValue) else null
+                                    val withIndent =
+                                        if (autoIndent) applyAutoIndent(previous, newValue) else null
                                     commit(
                                         withClose
-                                            ?: applyAutoIndent(previous, newValue)
+                                            ?: withIndent
                                             ?: newValue,
                                     )
                                 },

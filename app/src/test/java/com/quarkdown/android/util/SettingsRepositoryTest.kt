@@ -118,6 +118,23 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `autoIndent - activé par défaut`() = runTest {
+        assertTrue(repository.settings.first().autoIndent)
+        assertTrue(repository.autoIndent.first())
+    }
+
+    @Test
+    fun `setAutoIndent - désactive puis réactive`() = runTest {
+        repository.setAutoIndent(false)
+        assertFalse(repository.settings.first().autoIndent)
+        assertFalse(repository.autoIndent.first())
+
+        repository.setAutoIndent(true)
+        assertTrue(repository.settings.first().autoIndent)
+        assertTrue(repository.autoIndent.first())
+    }
+
+    @Test
     fun `flows dérivés - reflètent les valeurs écrites`() = runTest {
         repository.setEditorFontSize(18f)
         repository.setPreviewDebounce(250L)
