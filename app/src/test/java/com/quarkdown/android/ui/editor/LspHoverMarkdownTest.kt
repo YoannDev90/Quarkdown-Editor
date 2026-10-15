@@ -1,6 +1,7 @@
 package com.quarkdown.android.ui.editor
 
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import org.junit.Assert.assertEquals
@@ -82,5 +83,39 @@ class LspHoverMarkdownTest {
     fun `plusieurs lignes - retours a la ligne preserves`() {
         val result = buildHoverMarkdown("ligne une\nligne deux", colors)
         assertEquals("ligne une\nligne deux", result.text)
+    }
+
+    @Test
+    fun `barré - double tilde en LineThrough`() {
+        val result = buildHoverMarkdown("texte ~~retiré~~ ici", colors)
+        assertEquals("texte retiré ici", result.text)
+        assertTrue(
+            result.spanStyles.any { it.item.textDecoration == TextDecoration.LineThrough },
+        )
+    }
+
+    @Test
+    fun `doc completion - titre code imbriqué rendu gras et monospace`() {
+        val documentation = "## `.align`\n\nAligne le contenu.\n\n- `center` — centré"
+        val result = buildHoverMarkdown(documentation, colors)
+
+        // Titre avec code inline : gras imbriqué + monospace (nesting OK).
+        assertTrue(result.spanStyles.any { it.item.fontWeight == FontWeight.Bold })
+        assertTrue(
+            result.spanStyles.any { it.item.fontFamily == FontFamily.Monospace },
+        )
+        assertTrue(result.text.contains("• center — centré"))
+        assertTrue(result.text.contains("Aligne le contenu."))
+    }
+
+    @Test
+    fun `doc completion - lien et gras d'une doc serveur`() {
+        val documentation =
+            "Voir [docs](https://example.com/a) pour **détails** et `valeur`."
+        val result = buildHoverMarkdown(documentation, colors)
+
+        assertEquals("Voir docs pour détails et valeur.", result.text)
+        assertTrue(result.spanStyles.any { it.item.textDecoration == TextDecoration.Underline })
+        assertTrue(result.spanStyles.any { it.item.fontWeight == FontWeight.Bold })
     }
 }

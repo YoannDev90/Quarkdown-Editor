@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -217,11 +219,13 @@ fun CompletionListPopup(
                         }
                     }
                     if (!documentation.isNullOrBlank()) {
+                        // Doc serveur en markdown (titres, listes, code…),
+                        // rendue comme le hover mais compacte (max 4 lignes).
                         Text(
-                            text = documentation,
+                            text = buildHoverMarkdown(documentation, MaterialTheme.colorScheme),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
+                            maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -247,15 +251,18 @@ fun HoverCard(
     ) {
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
+            // Docs stdlib longues : défilement interne au lieu d'une troncature.
             Text(
                 text = buildHoverMarkdown(content, MaterialTheme.colorScheme),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 12,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .heightIn(max = 240.dp)
+                        .verticalScroll(rememberScrollState()),
             )
             TextButton(onClick = onDismiss) { Text("Fermer") }
         }
@@ -269,7 +276,8 @@ fun HoverCard(
  * titres, listes, liens) : léger, synchrone, sans dépendance.
  */
 
-private val INLINE_MARKDOWN = Regex("""(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(\[[^\]]+\]\([^)]+\))""")
+private val INLINE_MARKDOWN =
+    Regex("""(`[^`]+`)|(\*\*[^*]+\*\*)|(~~[^~]+~~)|(\*[^*]+\*)|(\[[^\]]+\]\([^)]+\))""")
 private val HEADING_MARKDOWN = Regex("""^#{1,6}\s+(.*)$""")
 private val LIST_MARKDOWN = Regex("""^\s*(?:[-*+]|\d+\.)\s+(.*)$""")
 
@@ -283,13 +291,15 @@ private object MarkdownStyles {
         )
     val Bold = SpanStyle(fontWeight = FontWeight.Bold)
     val Italic = SpanStyle(fontStyle = FontStyle.Italic)
+    val Strike = SpanStyle(textDecoration = TextDecoration.LineThrough)
     val Link = SpanStyle(textDecoration = TextDecoration.Underline)
 }
 
 /**
  * Met en forme une chaîne markdown légère en [AnnotatedString] :
  * titres `#`, listes `-`/`1.`, blocs ` ``` `, gras `**`, italique `*`,
- * code inline `` ` ``, liens `[texte](url)` (texte conservé, url ignorée).
+ * barré `~~`, code inline `` ` ``, liens `[texte](url)` (texte conservé,
+ * url ignorée).
  */
 internal fun buildHoverMarkdown(
     content: String,
@@ -311,7 +321,10 @@ internal fun buildHoverMarkdown(
                         ?.get(1)
                         ?.value
                         .orEmpty()
-                builder.appendWithStyle(MarkdownStyles.Bold, heading)
+                // Gras + markdown inline imbriqué (ex. `## `.align``).
+                val token = builder.pushStyle(MarkdownStyles.Bold)
+                builder.appendInlineMarkdown(heading, colors)
+                builder.pop(token)
             }
             LIST_MARKDOWN.matches(rawLine) -> {
                 val item =
@@ -341,6 +354,7 @@ private fun AnnotatedString.Builder.appendInlineMarkdown(
         when {
             token.startsWith("`") -> appendWithStyle(MarkdownStyles.Code, token.removeSurrounding("`"))
             token.startsWith("**") -> appendWithStyle(MarkdownStyles.Bold, token.removeSurrounding("**"))
+            token.startsWith("~~") -> appendWithStyle(MarkdownStyles.Strike, token.removeSurrounding("~~"))
             token.startsWith("*") -> appendWithStyle(MarkdownStyles.Italic, token.removeSurrounding("*"))
             else -> {
                 val label = token.substringAfter('[').substringBefore(']')

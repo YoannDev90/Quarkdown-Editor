@@ -7,6 +7,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.quarkdown.android.document.DocumentIntentBus
+import com.quarkdown.android.document.DocumentRepository
 import com.quarkdown.android.lsp.DocInstaller
 import com.quarkdown.android.lsp.DocumentNavigator
 import com.quarkdown.android.lsp.QdLanguageService
@@ -14,9 +16,11 @@ import com.quarkdown.android.lsp.contentText
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +43,12 @@ private const val REQUEST_TIMEOUT_MS = 3_000L
 
 /** Longueur maximale de l'aperçu de ligne dans un libellé de définition. */
 private const val LABEL_SNIPPET_MAX = 40
+
+/** Démarrage du LSP : nombre maximal de tentatives (backoff linéaire). */
+private const val START_MAX_ATTEMPTS = 4
+
+/** Délai de base du backoff de démarrage, multiplié par la tentative. */
+private const val START_RETRY_BASE_MS = 2_000L
 
 /** Déclencheurs déclarés par Quarkdown (`.`, `:`, `{`) + `[` du sous-plan. */
 private val TRIGGER_CHARS = charArrayOf('.', ':', '{', '[')
@@ -74,11 +84,33 @@ data class DefinitionChoice(val label: String, val location: Location)
 class LspViewModel(private val application: Application) : AndroidViewModel(application) {
 
     private val documentFile: File = documentFileOf(application)
-    private val documentUri: String = Uri.fromFile(documentFile).toString()
+    private val documentRepository = DocumentRepository(application)
+
+    /** URI fallback : fichier démo embarqué (mode sans SAF). */
+    private val fallbackUri: String = Uri.fromFile(documentFile).toString()
+
+    /**
+     * URI du document courant suivie par le LSP (SAF ou fallback).
+     * [currentUri] est écrite par le collecteur `uriFlow` (thread IO) et lue
+     * par le pipeline d'édition (thread IO) : `@Volatile` pour la visibilité.
+     */
+    @Volatile
+    private var currentUri: String = fallbackUri
+
+    private val _documentUri = MutableStateFlow(fallbackUri)
+
+    /** URI LSP du document courant — change à l'ouverture/fermeture d'un document SAF. */
+    val documentUri: StateFlow<String> = _documentUri.asStateFlow()
 
     private val executor = QdLanguageService.createExecutor()
+
+    @Volatile
     private var service: QdLanguageService? = null
+
+    @Volatile
     private var lastPushedText: String? = null
+
+    @Volatile
     private var latestValue: TextFieldValue? = null
 
     /** Éditeur → pipeline débouncé (buffer 1 : on ne garde que la dernière valeur). */
@@ -125,12 +157,11 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            val svc = runCatching { startService() }.getOrElse { error ->
-                Log.e(TAG, "LSP indisponible", error)
-                _notice.value = "LSP indisponible : ${error.message ?: error.javaClass.simpleName}"
-                return@launch
-            }
+            val svc = startServiceWithRetry() ?: return@launch
             service = svc
+            // Un switch de document a pu avoir lieu pendant l'initialisation.
+            val target = currentUri
+            if (svc.documentUri != target) runCatching { svc.reopen(target) }
             _ready.value = true
 
             viewModelScope.launch { svc.notices.collect { _notice.value = it.message } }
@@ -143,14 +174,87 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
 
             edits.debounce(DID_CHANGE_DEBOUNCE_MS).collect { value -> handleChange(svc, value) }
         }
+
+        // § SAF : suit l'URI du document courant (DocumentRepository, sans
+        // dépendre d'EditorViewModel — voir plan4 §1).
+        viewModelScope.launch(Dispatchers.IO) {
+            documentRepository.uriFlow.collect { uri -> switchDocument(uri) }
+        }
+
+        // §2 best-effort : texte partagé (ACTION_SEND). Le bus est réinitialisé
+        // par EditorViewModel après collecte — abonnement en best-effort ; le
+        // contrat fiable reste l'appel à onValueChanged au chargement
+        // programmatique (documenté dans le rapport, agent 3).
+        viewModelScope.launch(Dispatchers.IO) {
+            DocumentIntentBus.sharedText.collect { text ->
+                onValueChanged(TextFieldValue(text = text, selection = TextRange(text.length)))
+            }
+        }
+    }
+
+    /** Démarre le serveur avec retry (backoff linéaire), null si échec définitif. */
+    private suspend fun startServiceWithRetry(): QdLanguageService? {
+        var attempt = 1
+        while (true) {
+            val result = runCatching { startService() }
+            val svc = result.getOrNull()
+            if (svc != null) return svc
+            val error = result.exceptionOrNull()
+            Log.w(TAG, "LSP indisponible (tentative $attempt)", error)
+            _notice.value = "LSP indisponible : ${error?.message ?: error?.javaClass?.simpleName}"
+            if (attempt >= START_MAX_ATTEMPTS) return null
+            delay(START_RETRY_BASE_MS * attempt)
+            attempt++
+        }
     }
 
     private suspend fun startService(): QdLanguageService {
         val quarkdownDirectory = withContext(Dispatchers.IO) { DocInstaller.install(application) }
-        val svc = QdLanguageService(quarkdownDirectory, executor, documentUri)
+        val svc = QdLanguageService(quarkdownDirectory, executor, currentUri)
         svc.initialize()
         return svc
     }
+
+    /**
+     * Bascule le LSP vers le document [safUri] (null → fichier fallback).
+     *
+     * Séquence : `didClose` de l'ancien via [QdLanguageService.reopen] → URI
+     * nouvelle → réouverture immédiate avec le contenu disque (`didChange`
+     * auto-open). L'état édition est invalidé : [latestValue] et
+     * [lastPushedText] ne correspondent plus au nouveau fichier (§2 — les
+     * chargements programmatiques n'intersectent pas `onValueChanged`).
+     */
+    private suspend fun switchDocument(safUri: String?) {
+        val target = safUri ?: fallbackUri
+        if (target == currentUri) return
+        currentUri = target
+        _documentUri.value = target
+
+        // L'ancien texte/diagnostics ne correspondent plus au nouveau fichier.
+        lastPushedText = null
+        latestValue = null
+        _diagnostics.value = emptyList()
+        _completions.value = null
+        _hover.value = null
+        _definitionChoices.value = null
+        _symbols.value = emptyList()
+        _symbolsVisible.value = false
+
+        val svc = service ?: return // pas encore démarré : startService lira currentUri
+        runCatching { svc.reopen(target) }.onFailure { Log.w(TAG, "reopen échoué", it) }
+        // Réouvre tout de suite avec le contenu du nouveau fichier.
+        readDiskText(target)?.let { text -> push(svc, text) }
+    }
+
+    /** Texte courant : mémoire éditeur d'abord, sinon relu depuis le disque. */
+    private suspend fun resolveText(): String? {
+        latestValue?.text?.let { return it }
+        return withContext(Dispatchers.IO) { readDiskText(currentUri) }
+    }
+
+    /** Lecture synchrone du document courant (SAF `content://` ou `file://`). */
+    private fun readDiskText(uri: String): String? =
+        runCatching { documentRepository.readText(Uri.parse(uri)) }.getOrNull()
 
     /** Appelé à chaque frappe / mouvement de curseur de l'éditeur. */
     fun onValueChanged(value: TextFieldValue) {
@@ -201,7 +305,7 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
      * retournées ; une cible externe déclenche un notice.
      */
     suspend fun goToDefinition(position: Position): List<Location> {
-        val text = latestValue?.text.orEmpty()
+        val text = resolveText().orEmpty()
         val svc = service
         if (svc != null) push(svc, text)
         val serverLocations = if (svc == null) {
@@ -215,19 +319,19 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
                 emptyList()
             }
         }
-        val sameDocument = serverLocations.filter { it.uri == documentUri }
+        val sameDocument = serverLocations.filter { it.uri == currentUri }
         if (sameDocument.isNotEmpty()) return sameDocument
         if (serverLocations.isNotEmpty()) {
             _notice.value = "Fichier externe non supporté"
             return emptyList()
         }
         val offset = QdLanguageService.offsetAt(text, position.line, position.character)
-        return DocumentNavigator.definitions(text, documentUri, offset)
+        return DocumentNavigator.definitions(text, currentUri, offset)
     }
 
     /** Symboles du document : serveur d'abord, puis repli [DocumentNavigator.symbols]. */
     suspend fun documentSymbols(): List<DocumentSymbol> {
-        val text = latestValue?.text.orEmpty()
+        val text = resolveText().orEmpty()
         val svc = service
         if (svc != null) push(svc, text)
         val serverSymbols = if (svc == null) {
@@ -278,8 +382,10 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
     /** Sélection dans la popup de choix de définition : navigation directe. */
     fun selectDefinition(choice: DefinitionChoice) {
         _definitionChoices.value = null
-        val text = latestValue?.text ?: return
-        navigateTo(text, choice.location)
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = resolveText() ?: return@launch
+            navigateTo(text, choice.location)
+        }
     }
 
     fun dismissDefinitionChoices() {
@@ -288,8 +394,8 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
 
     /** Bouton « Symboles » : charge les symboles puis rend la popup visible. */
     fun requestSymbols() {
-        val text = latestValue?.text ?: return
         viewModelScope.launch(Dispatchers.IO) {
+            if (resolveText() == null) return@launch
             _symbols.value = documentSymbols()
             _symbolsVisible.value = true
         }
@@ -298,9 +404,11 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
     /** Clic sur un symbole : masque la popup et place le curseur sur sa sélection. */
     fun navigateToSymbol(symbol: DocumentSymbol) {
         _symbolsVisible.value = false
-        val text = latestValue?.text ?: return
-        val start = symbol.selectionRange?.start ?: symbol.range?.start ?: return
-        navigateToOffset(text, QdLanguageService.offsetAt(text, start.line, start.character))
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = resolveText() ?: return@launch
+            val start = symbol.selectionRange?.start ?: symbol.range?.start ?: return@launch
+            navigateToOffset(text, QdLanguageService.offsetAt(text, start.line, start.character))
+        }
     }
 
     fun dismissSymbols() {
@@ -373,9 +481,9 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
     override fun onCleared() {
         val svc = service
         // shutdown() peut attendre le serveur : jamais sur le thread principal.
-        Thread {
+        CoroutineScope(Dispatchers.IO).launch {
             if (svc != null) svc.shutdown() else executor.shutdownNow()
-        }.start()
+        }
         super.onCleared()
     }
 }

@@ -28,7 +28,6 @@ import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.HoverParams
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.Location
-import org.eclipse.lsp4j.MarkedString
 import org.eclipse.lsp4j.MarkupContent
 import org.eclipse.lsp4j.MessageActionItem
 import org.eclipse.lsp4j.MessageParams
@@ -109,7 +108,7 @@ class AndroidLanguageClient : LanguageClient {
 class QdLanguageService internal constructor(
     quarkdownDirectory: File,
     private val executor: ExecutorService,
-    val documentUri: String,
+    documentUri: String,
 ) {
 
     private val client = AndroidLanguageClient()
@@ -122,6 +121,13 @@ class QdLanguageService internal constructor(
 
     private var version = 0
     private var opened = false
+
+    /**
+     * URI du document courant, suivie par le serveur (sync Full).
+     * [var] : mise à jour par [reopen] lors d'un switch de document (SAF).
+     */
+    var documentUri: String = documentUri
+        private set
 
     val diagnostics: StateFlow<Map<String, List<Diagnostic>>> get() = client.diagnostics
     val notices: SharedFlow<LspNotice> get() = client.notices
@@ -169,6 +175,24 @@ class QdLanguageService internal constructor(
         server.textDocumentService.didClose(
             DidCloseTextDocumentParams().apply { textDocument = TextDocumentIdentifier(documentUri) },
         )
+    }
+
+    /** True si un document est ouvert côté serveur (`didOpen` sans `didClose`). */
+    @Synchronized
+    fun isOpened(): Boolean = opened
+
+    /**
+     * Change de document courant : `didClose` de l'ancienne URI (reset du flag
+     * [opened], suppression côté serveur) puis bascule sur [newUri]. Le prochain
+     * `didChange` rouvre automatiquement sur la nouvelle URI ([didChange]
+     * auto-open). No-op si [newUri] est déjà l'URI courante.
+     */
+    @Synchronized
+    fun reopen(newUri: String) {
+        if (newUri == documentUri) return
+        didClose()
+        documentUri = newUri
+        version = 0
     }
 
     fun completion(line: Int, character: Int): CompletableFuture<List<CompletionItem>> {
@@ -321,7 +345,3 @@ fun CompletionItem.documentationText(): String? {
     }
     return text?.takeIf { it.isNotBlank() }
 }
-
-/** (Réservé) [MarkedString] est un POJO `{language, value}` dans LSP4J 1.0. */
-@Suppress("unused")
-private fun MarkedString.asText(): String = value.orEmpty()
