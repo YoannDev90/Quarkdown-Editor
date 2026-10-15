@@ -15,6 +15,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -43,8 +45,18 @@ fun EditorToolbar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Pas d'icônes Undo/Redo dans material-icons-core : glyphes Unicode.
-            TextButton(onClick = onUndo, enabled = canUndo) { Text("↶") }
-            TextButton(onClick = onRedo, enabled = canRedo) { Text("↷") }
+            TextButton(onClick = onUndo, enabled = canUndo) {
+                Text(
+                    text = "↶",
+                    modifier = Modifier.semantics { contentDescription = "Annuler" },
+                )
+            }
+            TextButton(onClick = onRedo, enabled = canRedo) {
+                Text(
+                    text = "↷",
+                    modifier = Modifier.semantics { contentDescription = "Rétablir" },
+                )
+            }
             Spacer(modifier = Modifier.weight(1f))
             IconButton(onClick = onToggleSearch) {
                 Icon(

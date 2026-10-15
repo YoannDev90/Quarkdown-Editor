@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +58,7 @@ import com.quarkdown.android.ui.editor.core.applyAutoClose
 import com.quarkdown.android.ui.editor.core.applyAutoIndent
 import com.quarkdown.android.ui.editor.core.computeLineNumbers
 import com.quarkdown.android.ui.editor.core.editorUndoRedoShortcuts
+import com.quarkdown.android.ui.theme.LocalEditorAutoClose
 import com.quarkdown.android.ui.theme.LocalEditorFontSize
 import com.quarkdown.android.ui.theme.LocalEditorWordWrap
 import kotlinx.coroutines.delay
@@ -95,9 +97,33 @@ fun EditorScreen(
         lspViewModel.onValueChanged(newValue)
     }
 
+    // Changement de document (SAF) : réinitialise l'historique pour qu'un
+    // Ctrl+Z n'expose pas le contenu du document précédent.
+    // `loadGeneration` n'est pas encore exposé par l'agent 1 : on utilise
+    // `currentUri` comme signal. Le reset est différé (flag) car `value` n'est
+    // mis à jour qu'après l'URI dans `openFromUri` — le LaunchedEffect(value)
+    // consommera le flag au bon moment.
+    val currentUri by viewModel.currentUri.collectAsStateWithLifecycle()
+    var lastUri by remember { mutableStateOf(currentUri) }
+    var pendingDocumentReset by remember { mutableStateOf(false) }
+    LaunchedEffect(currentUri) {
+        if (currentUri != lastUri) {
+            lastUri = currentUri
+            pendingDocumentReset = true
+        }
+    }
+
     // Synchronise l'historique avec les changements programmés du ViewModel
     // (chargement initial, SAF de l'agent 1, …) — no-op si déjà connu.
-    LaunchedEffect(value) { undoRedo.recordState(value) }
+    // Un changement de document consomme le flag de reset à la place.
+    LaunchedEffect(value) {
+        if (pendingDocumentReset) {
+            pendingDocumentReset = false
+            undoRedo.reset(value)
+        } else {
+            undoRedo.recordState(value)
+        }
+    }
 
     val colors = MaterialTheme.colorScheme
 
@@ -114,13 +140,13 @@ fun EditorScreen(
     val searchTransformation: VisualTransformation =
         remember(
             searchState.matches,
-            searchState.query.length,
+            searchState.matchLengths,
             searchState.currentIndex,
             colors,
         ) {
             SearchHighlightTransformation(
                 matches = searchState.matches,
-                queryLength = searchState.query.length,
+                matchLengths = searchState.matchLengths,
                 currentIndex = searchState.currentIndex,
                 colors = colors,
             )
@@ -148,6 +174,7 @@ fun EditorScreen(
     val editorFontSize = LocalEditorFontSize.current
     val editorLineHeight = editorFontSize * 1.45f
     val wordWrap = LocalEditorWordWrap.current
+    val autoClose = LocalEditorAutoClose.current
     val horizontalScrollState = rememberScrollState()
 
     var rootCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -166,10 +193,12 @@ fun EditorScreen(
             lineHeight = editorLineHeight,
             color = colors.onSurface,
         )
-    var fieldContainerWidth by remember { mutableStateOf(0) }
+    var fieldContainerWidth by remember { mutableIntStateOf(0) }
     val measuredUnwrappedPx =
         remember(value.text, fieldTextStyle, wordWrap) {
-            if (wordWrap) 0
+            // Seuil identique au highlighter : au-delà, la mesure à chaque
+            // keystroke coûterait trop cher — on garde la largeur du conteneur.
+            if (wordWrap || value.text.length > MAX_MEASURED_LENGTH) 0
             else
                 runCatching {
                         textMeasurer
@@ -309,6 +338,7 @@ fun EditorScreen(
                     ready = lspReady,
                     diagnosticCount = diagnostics.size,
                     notice = lspNotice,
+                    isSaved = isSaved,
                     onHover = { lspViewModel.requestHover(value) },
                     onDefinition = { lspViewModel.requestDefinition(value) },
                     onSymbols = lspViewModel::requestSymbols,
@@ -364,8 +394,9 @@ fun EditorScreen(
                                 value = value,
                                 onValueChange = { newValue ->
                                     val previous = value
+                                    val withClose = if (autoClose) applyAutoClose(previous, newValue) else null
                                     commit(
-                                        applyAutoClose(previous, newValue)
+                                        withClose
                                             ?: applyAutoIndent(previous, newValue)
                                             ?: newValue,
                                     )
@@ -440,6 +471,9 @@ fun EditorScreen(
 }
 
 private val OVERLAY_MAX_HEIGHT = 220.dp
+
+/** Seuil de mesure de la largeur non wrappée (aligné sur le highlighter). */
+private const val MAX_MEASURED_LENGTH = 50_000
 
 /** Ancre l'overlay sous le curseur, en le maintenant dans la zone visible. */
 private fun overlayAnchor(
