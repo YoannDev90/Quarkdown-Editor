@@ -95,6 +95,19 @@ class EditorViewModel(
 
     private var autosaveJob: Job? = null
 
+    /**
+     * URI en attente de confirmation quand le document courant a des mods non
+     * sauvegardés. L'UI observe ce flux et affiche un dialogue
+     * "Enregistrer avant d'ouvrir ?" ; [confirmPendingOpen] charge,
+     * [cancelPendingOpen] abandonne.
+     */
+    private val _pendingUri = MutableStateFlow<String?>(null)
+    val pendingUri: StateFlow<String?> = _pendingUri.asStateFlow()
+
+    /** Message d'erreur transitoire (fichier illisible, permission révoquée…). */
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
     init {
         viewModelScope.launch {
             val persistedUri = documentRepository.uriFlow.first()
@@ -104,12 +117,19 @@ class EditorViewModel(
                 loadFallbackDocument()
             }
             startAutosave()
+        }
 
-            // Intents VIEW/EDIT (URI) et SEND (texte brut).
+        // Intents VIEW/EDIT (URI). Launch séparé : un collect infini ne doit
+        // pas bloquer le collect de sharedText (ACTION_SEND).
+        viewModelScope.launch {
             DocumentIntentBus.intents.collect { uriString ->
                 openFromUri(Uri.parse(uriString))
                 DocumentIntentBus.reset()
             }
+        }
+
+        // Intents SEND (texte brut via ACTION_SEND).
+        viewModelScope.launch {
             DocumentIntentBus.sharedText.collect { sharedText ->
                 onSharedTextReceived(sharedText)
                 DocumentIntentBus.reset()
@@ -127,16 +147,33 @@ class EditorViewModel(
     /**
      * Ouvre un document via une URI SAF (content:// ou file://).
      * Prend les permissions persistables, lit le contenu, enregistre dans les récents.
+     *
+     * Si le document courant a des mods non sauvegardés et que l'URI est différente,
+     * l'ouverture est mise en attente dans [pendingUri] (confirmation UI requise).
      */
     fun openFromUri(uri: Uri) {
         // Même URI déjà ouverte : ne pas recharger (préserve les mods non sauvegardés).
         if (currentUri.value == uri.toString()) return
 
+        // URI différente + mods non sauvegardés : demander confirmation via l'UI.
+        if (currentUri.value != null && !_isSaved.value) {
+            _pendingUri.value = uri.toString()
+            return
+        }
+
+        loadUri(uri)
+    }
+
+    /** Charge effectivement l'URI (appelé par [openFromUri] ou [confirmPendingOpen]). */
+    private fun loadUri(uri: Uri) {
         viewModelScope.launch {
             val content =
                 withContext(Dispatchers.IO) {
                     documentRepository.takePersistablePermission(uri)
-                    val text = documentRepository.readText(uri) ?: ""
+                    val text = documentRepository.readText(uri)
+                    if (text == null) {
+                        _lastError.value = "Fichier illisible : ${uri.lastPathSegment ?: uri}"
+                    }
                     val name = documentRepository.queryDisplayName(uri)
                     documentRepository.saveUri(uri.toString(), name)
                     recentStore.add(
@@ -146,11 +183,23 @@ class EditorViewModel(
                             lastOpened = System.currentTimeMillis(),
                         ),
                     )
-                    text
+                    text ?: ""
                 }
             _value.value = TextFieldValue(content, selection = TextRange(content.length))
             _isSaved.value = true
         }
+    }
+
+    /** Confirme l'ouverture de [pendingUri] (les mods non sauvegardés sont perdus). */
+    fun confirmPendingOpen() {
+        val uriString = _pendingUri.value ?: return
+        _pendingUri.value = null
+        loadUri(Uri.parse(uriString))
+    }
+
+    /** Abandonne l'ouverture en attente (les mods sont préservés). */
+    fun cancelPendingOpen() {
+        _pendingUri.value = null
     }
 
     /**
@@ -276,5 +325,25 @@ class EditorViewModel(
             documentFile.writeText(content)
         }
         _isSaved.value = true
+    }
+
+    /**
+     * Flush synchrone des dernières frappes lors de la destruction du ViewModel.
+     * Le debounce autosave (500 ms) peut avoir des écritures non écrites si le
+     * process est tué avant le timer — onCleared les force.
+     */
+    override fun onCleared() {
+        super.onCleared()
+        if (!_isSaved.value) {
+            val content = _value.value.text
+            val uriString = currentUri.value
+            kotlinx.coroutines.runBlocking {
+                if (uriString != null) {
+                    saveToUriOrFallback(Uri.parse(uriString), content)
+                } else {
+                    saveToFallback(content)
+                }
+            }
+        }
     }
 }
