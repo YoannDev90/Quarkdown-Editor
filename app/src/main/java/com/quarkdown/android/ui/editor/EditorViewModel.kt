@@ -108,6 +108,11 @@ class EditorViewModel(
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
+    /** Efface le message d'erreur transitoire (appelé par l'UI après affichage). */
+    fun consumeLastError() {
+        _lastError.value = null
+    }
+
     init {
         viewModelScope.launch {
             val persistedUri = documentRepository.uriFlow.first()
@@ -156,7 +161,9 @@ class EditorViewModel(
         if (currentUri.value == uri.toString()) return
 
         // URI différente + mods non sauvegardés : demander confirmation via l'UI.
-        if (currentUri.value != null && !_isSaved.value) {
+        // La garde couvre aussi le fallback démo (currentUri null) : un buffer
+        // dirty y serait écrasé par le chargement sans autre forme de procès.
+        if (!_isSaved.value) {
             _pendingUri.value = uri.toString()
             return
         }
@@ -168,22 +175,28 @@ class EditorViewModel(
     private fun loadUri(uri: Uri) {
         viewModelScope.launch {
             val content =
-                withContext(Dispatchers.IO) {
-                    documentRepository.takePersistablePermission(uri)
-                    val text = documentRepository.readText(uri)
-                    if (text == null) {
-                        _lastError.value = "Fichier illisible : ${uri.lastPathSegment ?: uri}"
+                try {
+                    withContext(Dispatchers.IO) {
+                        documentRepository.takePersistablePermission(uri)
+                        val text = documentRepository.readText(uri)
+                        if (text == null) {
+                            _lastError.value = "Fichier illisible : ${uri.lastPathSegment ?: uri}"
+                        }
+                        val name = documentRepository.queryDisplayName(uri)
+                        documentRepository.saveUri(uri.toString(), name)
+                        recentStore.add(
+                            RecentEntry(
+                                uri = uri.toString(),
+                                displayName = name ?: uri.lastPathSegment ?: "Untitled",
+                                lastOpened = System.currentTimeMillis(),
+                            ),
+                        )
+                        text ?: ""
                     }
-                    val name = documentRepository.queryDisplayName(uri)
-                    documentRepository.saveUri(uri.toString(), name)
-                    recentStore.add(
-                        RecentEntry(
-                            uri = uri.toString(),
-                            displayName = name ?: uri.lastPathSegment ?: "Untitled",
-                            lastOpened = System.currentTimeMillis(),
-                        ),
-                    )
-                    text ?: ""
+                } catch (_: Exception) {
+                    // Permission révoquée / provider absent : signaler sans écraser le buffer.
+                    _lastError.value = "Fichier illisible : ${uri.lastPathSegment ?: uri}"
+                    return@launch
                 }
             _value.value = TextFieldValue(content, selection = TextRange(content.length))
             _isSaved.value = true
@@ -221,20 +234,26 @@ class EditorViewModel(
      */
     fun saveToNewUri(uri: Uri) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                documentRepository.takePersistablePermission(uri)
-                documentRepository.writeText(uri, value.value.text)
-                val name = documentRepository.queryDisplayName(uri)
-                documentRepository.saveUri(uri.toString(), name)
-                recentStore.add(
-                    RecentEntry(
-                        uri = uri.toString(),
-                        displayName = name ?: uri.lastPathSegment ?: "Untitled",
-                        lastOpened = System.currentTimeMillis(),
-                    ),
-                )
+            try {
+                withContext(Dispatchers.IO) {
+                    documentRepository.takePersistablePermission(uri)
+                    documentRepository.writeText(uri, value.value.text)
+                    val name = documentRepository.queryDisplayName(uri)
+                    documentRepository.saveUri(uri.toString(), name)
+                    recentStore.add(
+                        RecentEntry(
+                            uri = uri.toString(),
+                            displayName = name ?: uri.lastPathSegment ?: "Untitled",
+                            lastOpened = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                _isSaved.value = true
+            } catch (_: Exception) {
+                // Permission refusée / provider absent : le buffer reste dirty,
+                // l'URI courante n'est pas remplacée, l'UI affiche l'erreur.
+                _lastError.value = "Échec de l'enregistrement : ${uri.lastPathSegment ?: uri}"
             }
-            _isSaved.value = true
         }
     }
 

@@ -18,10 +18,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,10 +67,22 @@ fun QuarkdownApp() {
 
     val text by editorViewModel.text.collectAsStateWithLifecycle()
     val isSaved by editorViewModel.isSaved.collectAsStateWithLifecycle()
+    val pendingUri by editorViewModel.pendingUri.collectAsStateWithLifecycle()
+    val lastError by editorViewModel.lastError.collectAsStateWithLifecycle()
     val previewState by previewViewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
     var showPreview by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showRecents by rememberSaveable { mutableStateOf(false) }
+
+    // Erreurs transitoires (fichier illisible, permission révoquée…) en
+    // Snackbar : le message est effacé du VM dès sa capture pour ne pas
+    // se réafficher à la prochaine recomposition.
+    LaunchedEffect(lastError) {
+        val message = lastError ?: return@LaunchedEffect
+        editorViewModel.consumeLastError()
+        snackbarHostState.showSnackbar(message)
+    }
 
     // Launchers SAF : ouvrir un fichier existant, enregistrer le buffer sous
     // un nouveau fichier (« Enregistrer sous… », pas un document vierge).
@@ -205,7 +220,48 @@ fun QuarkdownApp() {
             onDismiss = { showRecents = false },
             modifier = Modifier.zIndex(40f),
         )
+
+        // Ouverture d'une URI différente alors que le buffer est dirty :
+        // le VM met l'ouverture en attente, l'utilisateur tranche ici.
+        if (pendingUri != null) {
+            PendingChangesDialog(
+                onConfirm = { editorViewModel.confirmPendingOpen() },
+                onDismiss = { editorViewModel.cancelPendingOpen() },
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .zIndex(50f),
+        )
     }
+}
+
+/**
+ * Dialogue « Modifications non enregistrées » affiché quand ouvrir un autre
+ * fichier écraserait le buffer courant (non sauvegardé).
+ * Confirmer charge l'URI en attente ([EditorViewModel.confirmPendingOpen]),
+ * annuler préserve les modifications ([EditorViewModel.cancelPendingOpen]).
+ */
+@Composable
+private fun PendingChangesDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Modifications non enregistrées") },
+        text = {
+            Text("Le document contient des modifications non enregistrées. Voulez-vous les abandonner pour ouvrir le fichier demandé ?")
+        },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("Ouvrir quand même") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
 }
 
 @Composable

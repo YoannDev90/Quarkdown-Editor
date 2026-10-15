@@ -4,10 +4,12 @@ import android.net.Uri
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.quarkdown.android.document.DocumentIntentBus
 import com.quarkdown.android.document.documentDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -18,6 +20,7 @@ import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -28,6 +31,8 @@ import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
@@ -435,5 +440,165 @@ class EditorViewModelTest {
 
             waitFor { viewModel.lastError.value != null }
             assertTrue(viewModel.lastError.value!!.contains("illisible"))
+
+            // L'UI efface le message après affichage.
+            viewModel.consumeLastError()
+            assertNull(viewModel.lastError.value)
+        }
+
+    @Test
+    fun `openFromUri - buffer dirty en mode fallback met en attente`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+            // Mode fallback : aucune URI courante, mais le buffer est modifié.
+            assertNull(viewModel.currentUri.value)
+            viewModel.onTextChange("brouillon")
+            assertFalse(viewModel.isSaved.value)
+
+            val target = File(application.cacheDir, "fallback-target.qd")
+            target.writeText("cible")
+            viewModel.openFromUri(Uri.fromFile(target))
+
+            // Le buffer n'est pas écrasé : l'ouverture attend une confirmation.
+            assertEquals("brouillon", viewModel.value.value.text)
+            assertEquals(Uri.fromFile(target).toString(), viewModel.pendingUri.value)
+        }
+
+    @Test
+    fun `confirmPendingOpen - charge l URI en attente apres confirmation`() =
+        runTest(dispatcher) {
+            val fileA = File(application.cacheDir, "confirm-a.qd")
+            fileA.writeText("A")
+            val fileB = File(application.cacheDir, "confirm-b.qd")
+            fileB.writeText("B")
+
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            viewModel.openFromUri(Uri.fromFile(fileA))
+            waitFor { viewModel.value.value.text == "A" && viewModel.isSaved.value }
+
+            viewModel.onTextChange("A modifié")
+            viewModel.openFromUri(Uri.fromFile(fileB))
+            assertEquals(Uri.fromFile(fileB).toString(), viewModel.pendingUri.value)
+
+            viewModel.confirmPendingOpen()
+
+            waitFor { viewModel.value.value.text == "B" }
+            assertEquals("B", viewModel.value.value.text)
+            assertNull(viewModel.pendingUri.value)
+            assertEquals(Uri.fromFile(fileB).toString(), viewModel.currentUri.value)
+        }
+
+    @Test
+    fun `saveToNewUri - ecrit le buffer sur une URI content et l adopte`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            val uri = Uri.parse("content://com.quarkdown.test/save-as.qd")
+            val writes = mutableListOf<String>()
+            shadowOf(application.contentResolver).registerOutputStreamSupplier(uri) {
+                object : java.io.OutputStream() {
+                    private val buffer = ByteArrayOutputStream()
+
+                    override fun write(b: Int) = buffer.write(b)
+
+                    override fun write(b: ByteArray, off: Int, len: Int) = buffer.write(b, off, len)
+
+                    override fun close() {
+                        writes += buffer.toString("UTF-8")
+                    }
+                }
+            }
+
+            viewModel.onTextChange("# Enregistré sous")
+            viewModel.saveToNewUri(uri)
+
+            waitFor { writes.isNotEmpty() }
+            assertEquals("# Enregistré sous", writes.first())
+            waitFor { viewModel.currentUri.value == uri.toString() }
+            assertEquals(uri.toString(), viewModel.currentUri.value)
+            waitFor { viewModel.isSaved.value }
+        }
+
+    @Test
+    fun `saveToNewUri - enregistre le nom d affichage du ContentResolver`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            val uri = Uri.parse("content://com.quarkdown.test/named-save-as.qd")
+            shadowOf(application.contentResolver).registerOutputStream(uri, ByteArrayOutputStream())
+            val cursor =
+                org.robolectric.fakes.RoboCursor().apply {
+                    setColumnNames(listOf(android.provider.OpenableColumns.DISPLAY_NAME))
+                    setResults(arrayOf(arrayOf("mes-notes.qd")))
+                }
+            shadowOf(application.contentResolver).setCursor(uri, cursor)
+
+            viewModel.onTextChange("contenu")
+            viewModel.saveToNewUri(uri)
+
+            val displayNameKey = stringPreferencesKey("display_name")
+            fun persistedName(): String? =
+                kotlinx.coroutines.runBlocking {
+                    application.documentDataStore.data.first()[displayNameKey]
+                }
+            waitFor { persistedName() == "mes-notes.qd" }
+            assertEquals("mes-notes.qd", persistedName())
+        }
+
+    @Test
+    fun `openFromUri - URI content sans flux signale une erreur sans ecraser le buffer`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+            val demoContent = viewModel.value.value.text
+
+            // content:// sans flux enregistré : la lecture lève, le VM doit
+            // signaler l'erreur au lieu de crasher et conserver le buffer.
+            viewModel.openFromUri(Uri.parse("content://auth/crash.qd"))
+
+            waitFor { viewModel.lastError.value != null }
+            assertTrue(viewModel.lastError.value!!.contains("illisible"))
+            assertEquals(demoContent, viewModel.value.value.text)
+            assertNull(viewModel.currentUri.value)
+        }
+
+    @Test
+    fun `saveToNewUri - echec d ecriture signale une erreur et ne devient pas courante`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            // content:// sans flux enregistré : writeText lève au moment de l'écriture.
+            val uri = Uri.parse("content://auth/failing-save.qd")
+            viewModel.onTextChange("brouillon à échouer")
+            viewModel.saveToNewUri(uri)
+
+            waitFor { viewModel.lastError.value != null }
+            assertTrue(viewModel.lastError.value!!.contains("Échec"))
+            assertNull(viewModel.currentUri.value)
+            assertEquals("brouillon à échouer", viewModel.value.value.text)
         }
 }

@@ -1,6 +1,7 @@
 package com.quarkdown.android.document
 
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -11,6 +12,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.fakes.RoboCursor
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
@@ -83,5 +88,77 @@ class DocumentRepositoryTest {
 
             val uri = Uri.fromFile(file)
             assertEquals("named.qd", repo.queryDisplayName(uri))
+        }
+
+    // ── content:// (SAF réel, via ShadowContentResolver) ────────────────────
+
+    @Test
+    fun `readText content - lit le flux enregistre par le ContentResolver`() =
+        runTest {
+            val repo = DocumentRepository(application)
+            val uri = Uri.parse("content://auth/read.qd")
+            shadowOf(application.contentResolver)
+                .registerInputStream(uri, ByteArrayInputStream("# Contenu SAF".toByteArray()))
+
+            assertEquals("# Contenu SAF", repo.readText(uri))
+        }
+
+    @Test
+    fun `readText content - flux absent leve une erreur SAF`() =
+        runTest {
+            val repo = DocumentRepository(application)
+            val uri = Uri.parse("content://auth/absent.qd")
+
+            // Comme sur Android réel : openInputStream échoue sans flux enregistré.
+            org.junit.Assert.assertThrows(Exception::class.java) { repo.readText(uri) }
+        }
+
+    @Test
+    fun `writeText content - ecrit sur le flux du ContentResolver`() =
+        runTest {
+            val repo = DocumentRepository(application)
+            val uri = Uri.parse("content://auth/write.qd")
+            val writes = mutableListOf<String>()
+            shadowOf(application.contentResolver).registerOutputStreamSupplier(uri) {
+                object : java.io.OutputStream() {
+                    private val buffer = ByteArrayOutputStream()
+
+                    override fun write(b: Int) = buffer.write(b)
+
+                    override fun write(b: ByteArray, off: Int, len: Int) = buffer.write(b, off, len)
+
+                    override fun close() {
+                        writes += buffer.toString("UTF-8")
+                    }
+                }
+            }
+
+            repo.writeText(uri, "nouveau contenu")
+
+            assertEquals(listOf("nouveau contenu"), writes)
+        }
+
+    @Test
+    fun `queryDisplayName content - resout OpenableColumns DISPLAY_NAME`() =
+        runTest {
+            val repo = DocumentRepository(application)
+            val uri = Uri.parse("content://auth/named.qd")
+            val cursor =
+                RoboCursor().apply {
+                    setColumnNames(listOf(OpenableColumns.DISPLAY_NAME))
+                    setResults(arrayOf(arrayOf("named.qd")))
+                }
+            shadowOf(application.contentResolver).setCursor(uri, cursor)
+
+            assertEquals("named.qd", repo.queryDisplayName(uri))
+        }
+
+    @Test
+    fun `takePersistablePermission - content sans provider ne leve pas`() =
+        runTest {
+            val repo = DocumentRepository(application)
+            val uri = Uri.parse("content://auth/perm.qd")
+
+            repo.takePersistablePermission(uri)
         }
 }
