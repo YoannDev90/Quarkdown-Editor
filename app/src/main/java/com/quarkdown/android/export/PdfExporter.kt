@@ -104,11 +104,31 @@ class PdfExporter(
             ?: throw PdfExportException("Le chargement du document a expiré.")
 
         // Attend la pagination paged.js et le chargement des polices embarquées.
-        val deadline = System.currentTimeMillis() + RENDER_TIMEOUT_MS
+        awaitRenderReady { evaluateBoolean(webView, READY_CHECK_JS) }
+    }
+
+    /**
+     * Attend que [isReady] rapporte la fin du rendu (paged.js + polices), en
+     * sondant toutes les [RENDER_POLL_INTERVAL_MS].
+     *
+     * Lève [PdfExportException] si le délai expire sans signal de fin : dans ce
+     * cas la pagination serait partielle, et un PDF silencieusement incomplet
+     * est pire qu'une erreur explicite (aligné sur le timeout de chargement page).
+     *
+     * @param timeoutMs plafond d'attente, surchargé dans les tests unitaires.
+     * @param isReady test de complétion, isolé de la WebView pour testabilité.
+     * @throws PdfExportException si [timeoutMs] s'écoule avant que [isReady] soit vrai.
+     */
+    internal suspend fun awaitRenderReady(
+        timeoutMs: Long = RENDER_TIMEOUT_MS,
+        isReady: suspend () -> Boolean,
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            if (evaluateBoolean(webView, READY_CHECK_JS)) return
+            if (isReady()) return
             delay(RENDER_POLL_INTERVAL_MS)
         }
+        throw PdfExportException("Le rendu PDF a dépassé le délai.")
     }
 
     private suspend fun evaluateBoolean(
@@ -189,6 +209,10 @@ class PdfExporter(
         private const val PDF_PAGE_WIDTH_PT = 595
         private const val PDF_PAGE_HEIGHT_PT = 842
 
+        /**
+         * Plafond de pages A4 par export : au-delà, le [PdfDocument] risque de
+         * saturer la mémoire (chaque page est une bande 1588×2246 px rasterisée).
+         */
         private const val MAX_PAGES = 300
 
         private const val PAGE_LOAD_TIMEOUT_MS = 30_000L

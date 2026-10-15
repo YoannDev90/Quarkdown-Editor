@@ -65,8 +65,9 @@ class HtmlExporter(
      * Exporte puis partage le document via `Intent.ACTION_SEND` et un
      * `FileProvider` d'autorité `${applicationId}.fileprovider`.
      *
-     * @throws HtmlExportException si le FileProvider n'est pas encore déclaré
-     *         dans le Manifest (voir `res/xml/file_paths.xml` et le rapport).
+     * @throws HtmlExportException si le fichier échappe aux chemins exposés par
+     *         le `FileProvider` (fichier hors `cacheDir/exports/`) ou si le
+     *         `<provider>` du Manifest est mal configuré (défensive).
      */
     suspend fun shareHtml(
         sourceHtml: File,
@@ -78,8 +79,8 @@ class HtmlExporter(
                 FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
             } catch (e: IllegalArgumentException) {
                 throw HtmlExportException(
-                    "FileProvider non configuré : déclarer le <provider> androidx.core.content.FileProvider " +
-                        "(authority ${'$'}{applicationId}.fileprovider) dans AndroidManifest.xml.",
+                    "Le fichier exporté n'est pas exposable par le FileProvider " +
+                        "(vérifier le <provider> du Manifest et res/xml/file_paths.xml).",
                     e,
                 )
             }

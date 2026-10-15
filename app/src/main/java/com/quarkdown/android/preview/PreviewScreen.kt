@@ -66,6 +66,9 @@ fun PreviewScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Exporters stateless (contexte applicatif) : instanciés une fois par composition.
+    val htmlExporter = remember(context) { HtmlExporter(context) }
+    val pdfExporter = remember(context) { PdfExporter(context) }
     // Choix de l'emplacement de sauvegarde du PDF (SAF), déclaré hors des callbacks
     // pour rester au niveau composition.
     val pdfLauncher = rememberLauncherForActivityResult(
@@ -74,7 +77,7 @@ fun PreviewScreen(
         val file = content?.htmlFile
         if (uri != null && file != null) {
             scope.launch {
-                runCatching { PdfExporter(context).exportPdf(file, uri) }
+                runCatching { pdfExporter.exportPdf(file, uri) }
                     .onSuccess {
                         Toast.makeText(context, "PDF enregistré.", Toast.LENGTH_SHORT).show()
                     }
@@ -168,7 +171,7 @@ fun PreviewScreen(
             onShare = {
                 val file = content?.htmlFile ?: return@ExportToolbar
                 scope.launch {
-                    runCatching { HtmlExporter(context).shareHtml(file) }
+                    runCatching { htmlExporter.shareHtml(file) }
                         .onFailure { e ->
                             val message = (e as? HtmlExportException)?.userMessage
                                 ?: "Échec du partage : ${e.message ?: e}"
