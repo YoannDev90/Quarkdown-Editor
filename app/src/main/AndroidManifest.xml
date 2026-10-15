@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -28,8 +29,11 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
-            <!-- VIEW / EDIT pour extensions .qd / .md / .qmd (pathPattern) -->
-            <intent-filter>
+            <!-- VIEW / EDIT pour extensions .qd / .md / .qmd (pathPattern).
+                 host omis volontairement : file:// n'a pas d'autorité et
+                 content:// varie par provider — comportement voulu, pas un
+                 app link (lint AppLinkUrlError). -->
+            <intent-filter tools:ignore="AppLinkUrlError">
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.EDIT" />
                 <category android:name="android.intent.category.DEFAULT" />
