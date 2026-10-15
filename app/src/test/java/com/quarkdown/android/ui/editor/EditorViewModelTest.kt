@@ -15,14 +15,16 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import org.junit.Rule
-import org.junit.rules.Timeout
 import org.junit.Before
+import org.junit.BeforeClass
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -36,19 +38,16 @@ import java.io.File
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class EditorViewModelTest {
-
     /** Timeout 60 s par test : isole le test qui pend (§6 bis). */
     @Rule
     @JvmField
     val globalTimeout: Timeout = Timeout.seconds(60)
-    private val scheduler = TestCoroutineScheduler()
-    private val dispatcher = StandardTestDispatcher(scheduler)
+
     private val application
         get() = RuntimeEnvironment.getApplication()
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
         // Vider le DataStore partagé pour isoler les tests SAF.
         kotlinx.coroutines.runBlocking {
             application.documentDataStore.edit { it.clear() }
@@ -58,11 +57,36 @@ class EditorViewModelTest {
     @After
     fun tearDown() {
         // Les tests de bus laissent des VMs léchées dont les coroutines finissent
-        // en IO réel : laisser le temps à ces reprises de se faire sur le
-        // scheduler partagé, sinon le DataStore du test suivant se bloque.
-        Thread.sleep(500)
-        scheduler.advanceUntilIdle()
-        Dispatchers.resetMain()
+        // en IO réel : intercaler sommeil et avance du scheduler pour que ces
+        // reprises s'exécutent avant le test suivant, sinon le DataStore du
+        // test suivant se bloque (et resetMain racait avec Main).
+        repeat(5) {
+            Thread.sleep(100)
+            scheduler.advanceUntilIdle()
+        }
+    }
+
+    companion object {
+        private val scheduler = TestCoroutineScheduler()
+        private val dispatcher = StandardTestDispatcher(scheduler)
+
+        // setMain/resetMain UNE fois par classe : un set/reset par test racait
+        // avec les VMs léchées qui reprennent encore sur Dispatchers.Main.
+        @JvmStatic
+        @BeforeClass
+        fun setUpClass() {
+            Dispatchers.setMain(dispatcher)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun tearDownClass() {
+            repeat(5) {
+                Thread.sleep(100)
+                scheduler.advanceUntilIdle()
+            }
+            Dispatchers.resetMain()
+        }
     }
 
     /** Alterne temps virtuel (debounce) et attente réelle (écritures IO). */
@@ -283,8 +307,6 @@ class EditorViewModelTest {
 
     // ── §6 : tests manquants ────────────────────────────────────────────────
 
-
-
     @Test
     fun `DocumentIntentBus - offer intents collecte par le ViewModel`() =
         runTest(dispatcher) {
@@ -397,7 +419,6 @@ class EditorViewModelTest {
             assertEquals(null, viewModel.pendingUri.value)
             assertEquals("A modifié", viewModel.value.value.text)
         }
-
 
     @Test
     fun `lastError - fichier illisible signale une erreur`() =

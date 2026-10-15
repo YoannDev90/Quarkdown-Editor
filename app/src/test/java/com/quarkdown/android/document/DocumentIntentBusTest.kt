@@ -13,7 +13,6 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DocumentIntentBusTest {
-
     @Before
     fun resetBus() {
         DocumentIntentBus.reset()
