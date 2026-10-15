@@ -4,9 +4,11 @@ import android.net.Uri
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.datastore.preferences.core.edit
+import com.quarkdown.android.document.DocumentIntentBus
 import com.quarkdown.android.document.documentDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
@@ -17,6 +19,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.rules.Timeout
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +36,11 @@ import java.io.File
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class EditorViewModelTest {
+
+    /** Timeout 60 s par test : isole le test qui pend (§6 bis). */
+    @Rule
+    @JvmField
+    val globalTimeout: Timeout = Timeout.seconds(60)
     private val scheduler = TestCoroutineScheduler()
     private val dispatcher = StandardTestDispatcher(scheduler)
     private val application
@@ -48,6 +57,11 @@ class EditorViewModelTest {
 
     @After
     fun tearDown() {
+        // Les tests de bus laissent des VMs léchées dont les coroutines finissent
+        // en IO réel : laisser le temps à ces reprises de se faire sur le
+        // scheduler partagé, sinon le DataStore du test suivant se bloque.
+        Thread.sleep(500)
+        scheduler.advanceUntilIdle()
         Dispatchers.resetMain()
     }
 
@@ -265,5 +279,140 @@ class EditorViewModelTest {
             // En mode démo, l'autosave débouncée écrira sur disque.
             waitFor { viewModel.isSaved.value }
             waitFor { viewModel.documentFile.readText() == "Texte partagé" }
+        }
+
+    // ── §6 : tests manquants ────────────────────────────────────────────────
+
+
+
+    @Test
+    fun `DocumentIntentBus - offer intents collecte par le ViewModel`() =
+        runTest(dispatcher) {
+            val external = File(application.cacheDir, "bus.qd")
+            external.writeText("# Via bus")
+
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            DocumentIntentBus.offer(Uri.fromFile(external).toString())
+
+            waitFor { viewModel.value.value.text == "# Via bus" }
+            assertEquals("# Via bus", viewModel.value.value.text)
+        }
+
+    @Test
+    fun `DocumentIntentBus - offerSharedText injecte dans l editeur`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            DocumentIntentBus.offerSharedText("Texte via bus")
+
+            waitFor { viewModel.value.value.text == "Texte via bus" }
+            assertEquals("Texte via bus", viewModel.value.value.text)
+        }
+
+    @Test
+    fun `DocumentIntentBus - reset vide les replays`() =
+        runTest(dispatcher) {
+            DocumentIntentBus.offer("uri://test")
+            DocumentIntentBus.offerSharedText("texte")
+            DocumentIntentBus.reset()
+
+            // Après reset, un nouvel offer seul ne réémet pas l'ancien.
+            val intentsSeen = mutableListOf<String>()
+            val textsSeen = mutableListOf<String>()
+            val job1 = launch { DocumentIntentBus.intents.collect { intentsSeen.add(it) } }
+            val job2 = launch { DocumentIntentBus.sharedText.collect { textsSeen.add(it) } }
+            scheduler.advanceTimeBy(50)
+            scheduler.runCurrent()
+
+            assertTrue("Les replays doivent être vides après reset", intentsSeen.isEmpty())
+            assertTrue("Les replays doivent être vides après reset", textsSeen.isEmpty())
+            job1.cancel()
+            job2.cancel()
+        }
+
+    @Test
+    fun `autosave URI - isSaved passe false apres edit puis true apres debounce`() =
+        runTest(dispatcher) {
+            val external = File(application.cacheDir, "autosave.qd")
+            external.writeText("original")
+
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            viewModel.openFromUri(Uri.fromFile(external))
+            waitFor { viewModel.value.value.text == "original" && viewModel.isSaved.value }
+
+            viewModel.onTextChange("modifié")
+            assertFalse("Après edit, isSaved doit être false", viewModel.isSaved.value)
+
+            // L'autosave débouncée (500 ms) doit écrire et remettre isSaved à true.
+            waitFor(timeoutMs = 15_000) { viewModel.isSaved.value }
+            waitFor(timeoutMs = 15_000) { external.readText() == "modifié" }
+            assertEquals("modifié", external.readText())
+        }
+
+    @Test
+    fun `pendingUri - URI differente avec mods non sauvegarde met en attente`() =
+        runTest(dispatcher) {
+            val fileA = File(application.cacheDir, "a.qd")
+            fileA.writeText("A")
+            val fileB = File(application.cacheDir, "b.qd")
+            fileB.writeText("B")
+
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            viewModel.openFromUri(Uri.fromFile(fileA))
+            waitFor { viewModel.value.value.text == "A" && viewModel.isSaved.value }
+
+            // Modifier sans sauvegarder.
+            viewModel.onTextChange("A modifié")
+            assertFalse(viewModel.isSaved.value)
+
+            // Ouvrir une URI différente : doit mettre en attente, pas écraser.
+            viewModel.openFromUri(Uri.fromFile(fileB))
+
+            // Le contenu n'a PAS changé.
+            assertEquals("A modifié", viewModel.value.value.text)
+            // Mais pendingUri est renseigné.
+            assertEquals(Uri.fromFile(fileB).toString(), viewModel.pendingUri.value)
+
+            // Annuler : le contenu est préservé.
+            viewModel.cancelPendingOpen()
+            assertEquals(null, viewModel.pendingUri.value)
+            assertEquals("A modifié", viewModel.value.value.text)
+        }
+
+
+    @Test
+    fun `lastError - fichier illisible signale une erreur`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            // URI file:// vers un fichier inexistant → readText retourne null.
+            val missing = Uri.fromFile(File(application.cacheDir, "inexistant.qd"))
+            viewModel.openFromUri(missing)
+
+            waitFor { viewModel.lastError.value != null }
+            assertTrue(viewModel.lastError.value!!.contains("illisible"))
         }
 }
