@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.quarkdown.android.BuildConfig
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val FONT_SIZE_MIN = 10f
@@ -85,8 +86,10 @@ fun SettingsScreen(
             EditorSection(
                 fontSize = settings.editorFontSize,
                 wordWrap = settings.editorWordWrap,
+                autoClose = settings.autoCloseBrackets,
                 onFontSizeChange = viewModel::setFontSize,
                 onWordWrapChange = viewModel::setWordWrap,
+                onAutoCloseChange = viewModel::setAutoCloseBrackets,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             PreviewSection(
@@ -108,8 +111,10 @@ fun SettingsScreen(
 private fun EditorSection(
     fontSize: Float,
     wordWrap: Boolean,
+    autoClose: Boolean,
     onFontSizeChange: (Int) -> Unit,
     onWordWrapChange: (Boolean) -> Unit,
+    onAutoCloseChange: (Boolean) -> Unit,
 ) {
     SettingsSection(title = "Éditeur") {
         var pendingFontSize by remember(fontSize) { mutableFloatStateOf(fontSize) }
@@ -131,6 +136,12 @@ private fun EditorSection(
         ) {
             Switch(checked = wordWrap, onCheckedChange = onWordWrapChange)
         }
+        SettingsRow(
+            title = "Fermeture automatique",
+            supporting = "Complete (, [, { et les guillemets",
+        ) {
+            Switch(checked = autoClose, onCheckedChange = onAutoCloseChange)
+        }
     }
 }
 
@@ -146,10 +157,14 @@ private fun PreviewSection(
             style = MaterialTheme.typography.bodyLarge,
         )
         Spacer(modifier = Modifier.height(8.dp))
+        // Une valeur hors des propositions (clé écrite ailleurs) surligne la
+        // plus proche plutôt que de laisser la rangée entièrement désélectionnée.
+        val selectedChoice = DEBOUNCE_CHOICES.minByOrNull { abs(it - debounceMs) }
+            ?: DEBOUNCE_CHOICES.first()
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             DEBOUNCE_CHOICES.forEachIndexed { index, choice ->
                 SegmentedButton(
-                    selected = debounceMs == choice,
+                    selected = choice == selectedChoice,
                     onClick = { onDebounceChange(choice) },
                     shape = SegmentedButtonDefaults.itemShape(
                         index = index,

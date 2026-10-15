@@ -28,6 +28,7 @@ data class AppSettings(
     val previewDebounceMs: Long = 500L,
     val useDynamicColor: Boolean = true,
     val editorWordWrap: Boolean = true,
+    val autoCloseBrackets: Boolean = true,
 )
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -39,6 +40,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_PREVIEW_DEBOUNCE = longPreferencesKey("preview_debounce_ms")
         private val KEY_DYNAMIC_COLOR = stringPreferencesKey("use_dynamic_color")
         private val KEY_WORD_WRAP = booleanPreferencesKey("editor_word_wrap")
+        private val KEY_AUTO_CLOSE = booleanPreferencesKey("editor_auto_close")
         private val KEY_RECENT_DOCS = stringSetPreferencesKey("recent_documents")
 
         /** Taille de police par défaut de l'éditeur. */
@@ -70,6 +72,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             previewDebounceMs = prefs[KEY_PREVIEW_DEBOUNCE] ?: DEFAULT_PREVIEW_DEBOUNCE_MS,
             useDynamicColor = prefs[KEY_DYNAMIC_COLOR]?.toBoolean() ?: true,
             editorWordWrap = prefs[KEY_WORD_WRAP] ?: true,
+            autoCloseBrackets = prefs[KEY_AUTO_CLOSE] ?: true,
         )
     }
 
@@ -84,6 +87,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     /** Retour à la ligne forcé dans l'éditeur. */
     val wordWrap: Flow<Boolean> = settings.map { it.editorWordWrap }
+
+    /** Fermeture automatique des paires de parenthèses/accolades/guillemets. */
+    val autoCloseBrackets: Flow<Boolean> = settings.map { it.autoCloseBrackets }
 
     val recentDocuments: Flow<List<RecentDocument>> = dataStore.data.map { prefs ->
         prefs[KEY_RECENT_DOCS]
@@ -106,6 +112,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setWordWrap(enabled: Boolean) {
         dataStore.edit { it[KEY_WORD_WRAP] = enabled }
+    }
+
+    suspend fun setAutoCloseBrackets(enabled: Boolean) {
+        dataStore.edit { it[KEY_AUTO_CLOSE] = enabled }
     }
 
     suspend fun addRecentDocument(name: String, uri: String? = null) {

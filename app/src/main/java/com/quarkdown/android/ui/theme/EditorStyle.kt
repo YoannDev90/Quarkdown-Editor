@@ -19,3 +19,12 @@ val LocalEditorFontSize = staticCompositionLocalOf { SettingsRepository.DEFAULT_
  * Fourni par [QuarkdownTheme] : l'éditeur lit `LocalEditorWordWrap.current`.
  */
 val LocalEditorWordWrap = staticCompositionLocalOf { true }
+
+/**
+ * Fermeture automatique des paires (`()`, `{}`, `[]`, guillemets), pilotée par
+ * les réglages.
+ *
+ * Fourni par [QuarkdownTheme] : l'éditeur lit `LocalEditorAutoClose.current`
+ * et conditionne `applyAutoClose` à cette valeur.
+ */
+val LocalEditorAutoClose = staticCompositionLocalOf { true }

@@ -81,6 +81,7 @@ class SettingsViewModelTest {
         assertEquals(500L, settings.previewDebounceMs)
         assertTrue(settings.useDynamicColor)
         assertTrue(settings.editorWordWrap)
+        assertTrue(settings.autoCloseBrackets)
     }
 
     @Test
@@ -121,6 +122,16 @@ class SettingsViewModelTest {
         viewModel.setWordWrap(false)
 
         assertEventually { !repository.settings.first().editorWordWrap }
+    }
+
+    @Test
+    fun `setAutoCloseBrackets - propage au dépôt`() = runTest(dispatcher) {
+        val repository = createRepository()
+        val viewModel = SettingsViewModel(application, repository)
+
+        viewModel.setAutoCloseBrackets(false)
+
+        assertEventually { !repository.settings.first().autoCloseBrackets }
     }
 
     @Test

@@ -101,6 +101,23 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `autoCloseBrackets - activé par défaut`() = runTest {
+        assertTrue(repository.settings.first().autoCloseBrackets)
+        assertTrue(repository.autoCloseBrackets.first())
+    }
+
+    @Test
+    fun `setAutoCloseBrackets - désactive puis réactive`() = runTest {
+        repository.setAutoCloseBrackets(false)
+        assertFalse(repository.settings.first().autoCloseBrackets)
+        assertFalse(repository.autoCloseBrackets.first())
+
+        repository.setAutoCloseBrackets(true)
+        assertTrue(repository.settings.first().autoCloseBrackets)
+        assertTrue(repository.autoCloseBrackets.first())
+    }
+
+    @Test
     fun `flows dérivés - reflètent les valeurs écrites`() = runTest {
         repository.setEditorFontSize(18f)
         repository.setPreviewDebounce(250L)

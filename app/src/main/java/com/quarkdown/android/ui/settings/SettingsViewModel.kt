@@ -54,4 +54,9 @@ class SettingsViewModel internal constructor(
     fun setWordWrap(enabled: Boolean) {
         viewModelScope.launch { repository.setWordWrap(enabled) }
     }
+
+    /** Fermeture automatique des paires de parenthèses/accolades/guillemets. */
+    fun setAutoCloseBrackets(enabled: Boolean) {
+        viewModelScope.launch { repository.setAutoCloseBrackets(enabled) }
+    }
 }

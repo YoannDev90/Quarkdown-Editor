@@ -46,7 +46,8 @@ private val DarkColors = darkColorScheme(
  * [SettingsRepository] : sur Android 12+ elles sont donc éditables depuis l'écran
  * Réglages. Passer un [dynamicColor] explicite contourne le réglage.
  *
- * Fournit aussi [LocalEditorFontSize] et [LocalEditorWordWrap] aux écrans filles.
+ * Fournit aussi [LocalEditorFontSize], [LocalEditorWordWrap] et
+ * [LocalEditorAutoClose] aux écrans filles.
  */
 @Composable
 fun QuarkdownTheme(
@@ -73,6 +74,7 @@ fun QuarkdownTheme(
     CompositionLocalProvider(
         LocalEditorFontSize provides settings.editorFontSize.sp,
         LocalEditorWordWrap provides settings.editorWordWrap,
+        LocalEditorAutoClose provides settings.autoCloseBrackets,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
