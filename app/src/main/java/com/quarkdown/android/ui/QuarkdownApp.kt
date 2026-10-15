@@ -69,7 +69,8 @@ fun QuarkdownApp() {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showRecents by rememberSaveable { mutableStateOf(false) }
 
-    // Launchers SAF : ouvrir un fichier existant, en créer un nouveau.
+    // Launchers SAF : ouvrir un fichier existant, enregistrer le buffer sous
+    // un nouveau fichier (« Enregistrer sous… », pas un document vierge).
     val openLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
@@ -100,6 +101,10 @@ fun QuarkdownApp() {
     BackHandler(enabled = showPreview) { showPreview = false }
     // Composé après le précédent : en priorité, le retour ferme les réglages.
     BackHandler(enabled = showSettings) { showSettings = false }
+    // Composé en dernier : Compose donne la priorité au dernier handler actif,
+    // donc le retour ferme d'abord l'overlay récents, jamais les réglages ou
+    // la preview restant derrière.
+    BackHandler(enabled = showRecents) { showRecents = false }
 
     // Scroll de l'éditeur préservé à travers les bascules (état saveable
     // retenu par le holder même quand EditorScreen quitte la composition).
@@ -117,7 +122,7 @@ fun QuarkdownApp() {
         Column(modifier = Modifier.fillMaxSize()) {
             FileActionsRow(
                 isSaved = isSaved,
-                onNew = { createLauncher.launch("document.qd") },
+                onSaveAs = { createLauncher.launch("document.qd") },
                 onOpen = { openLauncher.launch(arrayOf("*/*")) },
                 onSave = { editorViewModel.saveToUri() },
                 onRecents = { showRecents = true },
@@ -126,6 +131,7 @@ fun QuarkdownApp() {
                 when {
                     showPreview && landscape ->
                         SplitEditorPreview(
+                            isLandscape = landscape,
                             editorContent = { editorModifier ->
                                 Box(modifier = editorModifier) {
                                     editorStateHolder.SaveableStateProvider(key = "editor") {
@@ -247,13 +253,16 @@ private fun SettingsToggle(
 }
 
 /**
- * Barre d'actions fichier : Nouveau / Ouvrir / Enregistrer / Récents.
+ * Barre d'actions fichier : Enregistrer sous… / Ouvrir / Enregistrer / Récents.
  * L'indicateur ● affiche un état non sauvegardé (dirty).
+ *
+ * « Enregistrer sous… » crée un fichier SAF et y écrit le buffer courant
+ * (via `EditorViewModel.saveToNewUri`) : ce n'est pas un document vierge.
  */
 @Composable
 private fun FileActionsRow(
     isSaved: Boolean,
-    onNew: () -> Unit,
+    onSaveAs: () -> Unit,
     onOpen: () -> Unit,
     onSave: () -> Unit,
     onRecents: () -> Unit,
@@ -268,7 +277,7 @@ private fun FileActionsRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onNew) { Text("Nouveau") }
+            TextButton(onClick = onSaveAs) { Text("Enregistrer sous…") }
             TextButton(onClick = onOpen) { Text("Ouvrir") }
             TextButton(onClick = onSave) { Text("Enregistrer") }
             Spacer(modifier = Modifier.weight(1f))
