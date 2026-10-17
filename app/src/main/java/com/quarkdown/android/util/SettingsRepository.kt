@@ -30,6 +30,11 @@ data class AppSettings(
     val editorWordWrap: Boolean = true,
     val autoCloseBrackets: Boolean = true,
     val autoIndent: Boolean = true,
+    val minimap: Boolean = false,
+    /** [SettingsRepository.THEME_PRESET_DEFAULT] ou [SettingsRepository.THEME_PRESET_CUSTOM]. */
+    val themePreset: String = SettingsRepository.THEME_PRESET_DEFAULT,
+    /** Thème custom importé, au format JSON brut du fichier source (null si aucun). */
+    val customThemeJson: String? = null,
 )
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -43,6 +48,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_WORD_WRAP = booleanPreferencesKey("editor_word_wrap")
         private val KEY_AUTO_CLOSE = booleanPreferencesKey("editor_auto_close")
         private val KEY_AUTO_INDENT = booleanPreferencesKey("auto_indent")
+        private val KEY_MINIMAP = booleanPreferencesKey("editor_minimap")
+        private val KEY_THEME_PRESET = stringPreferencesKey("theme_preset")
+        private val KEY_CUSTOM_THEME = stringPreferencesKey("custom_theme")
         private val KEY_RECENT_DOCS = stringSetPreferencesKey("recent_documents")
 
         /** Taille de police par défaut de l'éditeur. */
@@ -53,6 +61,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
         /** Nombre maximal de documents récents conservés. */
         const val MAX_RECENT_DOCUMENTS = 20
+
+        /** Preset de thème par défaut (palettes intégrées à l'application). */
+        const val THEME_PRESET_DEFAULT = "default"
+
+        /** Preset de thème utilisateur (JSON importé depuis les réglages). */
+        const val THEME_PRESET_CUSTOM = "custom"
 
         @Volatile
         private var instance: SettingsRepository? = null
@@ -76,6 +90,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             editorWordWrap = prefs[KEY_WORD_WRAP] ?: true,
             autoCloseBrackets = prefs[KEY_AUTO_CLOSE] ?: true,
             autoIndent = prefs[KEY_AUTO_INDENT] ?: true,
+            minimap = prefs[KEY_MINIMAP] ?: false,
+            themePreset = prefs[KEY_THEME_PRESET]
+                ?.takeIf { it == THEME_PRESET_DEFAULT || it == THEME_PRESET_CUSTOM }
+                ?: THEME_PRESET_DEFAULT,
+            customThemeJson = prefs[KEY_CUSTOM_THEME]?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -96,6 +115,15 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     /** Indentation automatique au retour à la ligne. */
     val autoIndent: Flow<Boolean> = settings.map { it.autoIndent }
+
+    /** Minimap de l'éditeur (contrat de composition : [com.quarkdown.android.ui.theme.LocalEditorMinimap]). */
+    val minimap: Flow<Boolean> = settings.map { it.minimap }
+
+    /** Preset de thème actif : [THEME_PRESET_DEFAULT] ou [THEME_PRESET_CUSTOM]. */
+    val themePreset: Flow<String> = settings.map { it.themePreset }
+
+    /** JSON du thème custom importé, ou null si aucun (ou purge). */
+    val customTheme: Flow<String?> = settings.map { it.customThemeJson }
 
     val recentDocuments: Flow<List<RecentDocument>> = dataStore.data.map { prefs ->
         prefs[KEY_RECENT_DOCS]
@@ -126,6 +154,52 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setAutoIndent(enabled: Boolean) {
         dataStore.edit { it[KEY_AUTO_INDENT] = enabled }
+    }
+
+    suspend fun setMinimap(enabled: Boolean) {
+        dataStore.edit { it[KEY_MINIMAP] = enabled }
+    }
+
+    /**
+     * Bascule le preset de thème. Seul [THEME_PRESET_CUSTOM] est persisté :
+     * [THEME_PRESET_DEFAULT] est la valeur absente, donc la purge de la clé.
+     */
+    suspend fun setThemePreset(preset: String) {
+        dataStore.edit { prefs ->
+            if (preset == THEME_PRESET_CUSTOM) {
+                prefs[KEY_THEME_PRESET] = preset
+            } else {
+                prefs.remove(KEY_THEME_PRESET)
+            }
+        }
+    }
+
+    /** Stocke le JSON du thème custom, ou le purge si [json] est null/blank. */
+    suspend fun setCustomTheme(json: String?) {
+        dataStore.edit { prefs ->
+            if (json.isNullOrBlank()) {
+                prefs.remove(KEY_CUSTOM_THEME)
+            } else {
+                prefs[KEY_CUSTOM_THEME] = json
+            }
+        }
+    }
+
+    /**
+     * Restaure un instantané de réglages, valeur par valeur, via les setters
+     * existants (une écriture DataStore par clé ; les flows émettent la mise à
+     * jour pour toute l'application). Aucune écriture DataStore brute ici.
+     */
+    suspend fun apply(snapshot: SettingsSnapshot) {
+        setEditorFontSize(snapshot.fontSize)
+        setPreviewDebounce(snapshot.previewDebounceMs)
+        setUseDynamicColor(snapshot.dynamicColor)
+        setWordWrap(snapshot.wordWrap)
+        setAutoCloseBrackets(snapshot.autoClose)
+        setAutoIndent(snapshot.autoIndent)
+        setMinimap(snapshot.minimap)
+        setThemePreset(snapshot.themePreset)
+        setCustomTheme(snapshot.customThemeJson)
     }
 
     suspend fun addRecentDocument(name: String, uri: String? = null) {

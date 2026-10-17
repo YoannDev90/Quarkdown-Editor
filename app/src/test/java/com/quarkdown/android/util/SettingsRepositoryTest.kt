@@ -42,6 +42,9 @@ class SettingsRepositoryTest {
         assertEquals(14f, settings.editorFontSize)
         assertEquals(500L, settings.previewDebounceMs)
         assertTrue(settings.useDynamicColor)
+        assertFalse(settings.minimap)
+        assertEquals(SettingsRepository.THEME_PRESET_DEFAULT, settings.themePreset)
+        assertNull(settings.customThemeJson)
     }
 
     @Test
@@ -155,6 +158,106 @@ class SettingsRepositoryTest {
         // Deuxième instance sur le même fichier DataStore : les éditions sont
         // sérialisées par DataStore, on relit la valeur fraîche.
         assertEquals(30f, first.settings.first().editorFontSize)
+    }
+
+    // --- Minimap ---
+
+    @Test
+    fun `minimap - désactivée par défaut`() = runTest {
+        assertFalse(repository.settings.first().minimap)
+        assertFalse(repository.minimap.first())
+    }
+
+    @Test
+    fun `setMinimap - active puis désactive`() = runTest {
+        repository.setMinimap(true)
+        assertTrue(repository.settings.first().minimap)
+        assertTrue(repository.minimap.first())
+
+        repository.setMinimap(false)
+        assertFalse(repository.settings.first().minimap)
+        assertFalse(repository.minimap.first())
+    }
+
+    // --- Thème ---
+
+    @Test
+    fun `themePreset - default par défaut`() = runTest {
+        assertEquals(SettingsRepository.THEME_PRESET_DEFAULT, repository.themePreset.first())
+    }
+
+    @Test
+    fun `setThemePreset - custom persiste, default purge la clé`() = runTest {
+        repository.setThemePreset(SettingsRepository.THEME_PRESET_CUSTOM)
+        assertEquals(SettingsRepository.THEME_PRESET_CUSTOM, repository.themePreset.first())
+
+        repository.setThemePreset(SettingsRepository.THEME_PRESET_DEFAULT)
+        assertEquals(SettingsRepository.THEME_PRESET_DEFAULT, repository.themePreset.first())
+    }
+
+    @Test
+    fun `setCustomTheme - stocke puis purge le JSON`() = runTest {
+        val json = """{"name":"Néon","light":{"primary":"#FF00FF"}}"""
+
+        repository.setCustomTheme(json)
+        assertEquals(json, repository.customTheme.first())
+        assertEquals(json, repository.settings.first().customThemeJson)
+
+        repository.setCustomTheme(null)
+        assertNull(repository.customTheme.first())
+        assertNull(repository.settings.first().customThemeJson)
+    }
+
+    @Test
+    fun `setCustomTheme - chaîne blank purge aussi`() = runTest {
+        repository.setCustomTheme(json = "   ")
+        assertNull(repository.customTheme.first())
+    }
+
+    // --- Restauration d'instantané ---
+
+    @Test
+    fun `apply - restaure chaque réglage via les setters`() = runTest {
+        val snapshot = SettingsSnapshot(
+            fontSize = 18f,
+            previewDebounceMs = 250L,
+            dynamicColor = false,
+            wordWrap = false,
+            autoClose = false,
+            autoIndent = false,
+            minimap = true,
+            themePreset = SettingsRepository.THEME_PRESET_CUSTOM,
+            customThemeJson = """{"name":"Néon"}""",
+        )
+
+        repository.apply(snapshot)
+
+        val settings = repository.settings.first()
+        assertEquals(18f, settings.editorFontSize)
+        assertEquals(250L, settings.previewDebounceMs)
+        assertFalse(settings.useDynamicColor)
+        assertFalse(settings.editorWordWrap)
+        assertFalse(settings.autoCloseBrackets)
+        assertFalse(settings.autoIndent)
+        assertTrue(settings.minimap)
+        assertEquals(SettingsRepository.THEME_PRESET_CUSTOM, settings.themePreset)
+        assertEquals("""{"name":"Néon"}""", settings.customThemeJson)
+    }
+
+    @Test
+    fun `apply - restaure l'état par défaut sur un dépôt modifié`() = runTest {
+        repository.setEditorFontSize(22f)
+        repository.setMinimap(true)
+        repository.setThemePreset(SettingsRepository.THEME_PRESET_CUSTOM)
+        repository.setCustomTheme("""{"name":"Néon"}""")
+
+        repository.apply(SettingsSnapshot())
+
+        val settings = repository.settings.first()
+        assertEquals(SettingsRepository.DEFAULT_FONT_SIZE, settings.editorFontSize)
+        assertFalse(settings.minimap)
+        assertEquals(SettingsRepository.THEME_PRESET_DEFAULT, settings.themePreset)
+        assertNull(settings.customThemeJson)
     }
 
     // --- Documents récents ---
