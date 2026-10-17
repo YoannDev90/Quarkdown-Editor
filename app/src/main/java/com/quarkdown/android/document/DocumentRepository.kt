@@ -109,4 +109,23 @@ class DocumentRepository(
                 }
             else -> uri.lastPathSegment
         }
+
+    /**
+     * Indique si l'URI autorise l'écriture (mode lecture seule SAF).
+     *
+     * `file://` : toujours vrai (le système de fichiers tranche à l'écriture).
+     * `content://` : le grant persisté en lecture seule (fichier ouvert sans
+     * permission d'écriture) donne false ; sans grant persisté, vrai (grant
+     * temporaire en cours de vie ou provider sans contrôle de permission).
+     */
+    fun isWritable(uri: Uri): Boolean {
+        if (uri.scheme != "content") return true
+        return try {
+            val grant =
+                context.contentResolver.persistedUriPermissions.firstOrNull { it.uri == uri }
+            grant?.isWritePermission ?: true
+        } catch (_: Exception) {
+            true
+        }
+    }
 }

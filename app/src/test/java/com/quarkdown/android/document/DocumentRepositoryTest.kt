@@ -1,12 +1,15 @@
 package com.quarkdown.android.document
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.datastore.preferences.core.edit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -160,5 +163,36 @@ class DocumentRepositoryTest {
             val uri = Uri.parse("content://auth/perm.qd")
 
             repo.takePersistablePermission(uri)
+        }
+
+    // ── isWritable (lecture seule SAF) ──────────────────────────────────────
+
+    @Test
+    fun `isWritable file - toujours vrai`() =
+        runTest {
+            val repo = DocumentRepository(application)
+
+            assertTrue(repo.isWritable(Uri.fromFile(File(application.cacheDir, "rw.qd"))))
+        }
+
+    @Test
+    fun `isWritable content - sans grant - vrai par defaut`() =
+        runTest {
+            val repo = DocumentRepository(application)
+
+            assertTrue(repo.isWritable(Uri.parse("content://auth/rw.qd")))
+        }
+
+    @Test
+    fun `isWritable content - grant persiste en lecture seule - faux`() =
+        runTest {
+            val repo = DocumentRepository(application)
+            val uri = Uri.parse("content://auth/ro.qd")
+            application.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+
+            assertFalse(repo.isWritable(uri))
         }
 }

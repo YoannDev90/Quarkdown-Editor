@@ -67,6 +67,7 @@ fun QuarkdownApp() {
 
     val text by editorViewModel.text.collectAsStateWithLifecycle()
     val isSaved by editorViewModel.isSaved.collectAsStateWithLifecycle()
+    val isReadOnly by editorViewModel.isReadOnly.collectAsStateWithLifecycle()
     val pendingUri by editorViewModel.pendingUri.collectAsStateWithLifecycle()
     val lastError by editorViewModel.lastError.collectAsStateWithLifecycle()
     val previewState by previewViewModel.state.collectAsStateWithLifecycle()
@@ -137,6 +138,7 @@ fun QuarkdownApp() {
         Column(modifier = Modifier.fillMaxSize()) {
             FileActionsRow(
                 isSaved = isSaved,
+                isReadOnly = isReadOnly,
                 onSaveAs = { createLauncher.launch("document.qd") },
                 onOpen = { openLauncher.launch(arrayOf("*/*")) },
                 onSave = { editorViewModel.saveToUri() },
@@ -314,10 +316,15 @@ private fun SettingsToggle(
  *
  * « Enregistrer sous… » crée un fichier SAF et y écrit le buffer courant
  * (via `EditorViewModel.saveToNewUri`) : ce n'est pas un document vierge.
+ *
+ * En lecture seule ([isReadOnly] : grant SAF sans permission d'écriture),
+ * « Enregistrer » est grisé et l'état est affiché — « Enregistrer sous… »
+ * reste actif : écrire sur une nouvelle URI reste possible.
  */
 @Composable
 private fun FileActionsRow(
     isSaved: Boolean,
+    isReadOnly: Boolean,
     onSaveAs: () -> Unit,
     onOpen: () -> Unit,
     onSave: () -> Unit,
@@ -335,8 +342,16 @@ private fun FileActionsRow(
         ) {
             TextButton(onClick = onSaveAs) { Text("Enregistrer sous…") }
             TextButton(onClick = onOpen) { Text("Ouvrir") }
-            TextButton(onClick = onSave) { Text("Enregistrer") }
+            TextButton(onClick = onSave, enabled = !isReadOnly) { Text("Enregistrer") }
             Spacer(modifier = Modifier.weight(1f))
+            if (isReadOnly) {
+                Text(
+                    text = "Lecture seule",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             if (!isSaved) {
                 Text(
                     text = "●",

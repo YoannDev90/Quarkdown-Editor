@@ -601,4 +601,52 @@ class EditorViewModelTest {
             assertNull(viewModel.currentUri.value)
             assertEquals("brouillon à échouer", viewModel.value.value.text)
         }
+
+    @Test
+    fun `saveToUri - echec bascule en brouillon local et signale lastError`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            // URI courante sur content:// sans flux : writeText lève, le VM
+            // doit abandonner l'URI, conserver le buffer en local ET signaler
+            // (auparavant la bascule était silencieuse).
+            com.quarkdown.android.document.DocumentRepository(application)
+                .saveUri("content://auth/failing-save-to.qd", null)
+            waitFor { viewModel.currentUri.value != null }
+
+            viewModel.onTextChange("à sauver")
+            viewModel.saveToUri()
+
+            waitFor { viewModel.lastError.value != null }
+            assertTrue(viewModel.lastError.value!!.contains("Échec"))
+            assertTrue(viewModel.lastError.value!!.contains("brouillon"))
+            waitFor { viewModel.currentUri.value == null }
+            assertFalse(viewModel.isReadOnly.value)
+            waitFor { viewModel.isSaved.value }
+            assertEquals("à sauver", viewModel.value.value.text)
+        }
+
+    @Test
+    fun `isReadOnly - suit l URI courante et reste faux en fallback`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+            // Mode fallback démo : jamais en lecture seule.
+            assertFalse(viewModel.isReadOnly.value)
+
+            // URI courante sans grant persisté : writable par défaut.
+            val uri = Uri.parse("content://com.quarkdown.test/rw-linked.qd")
+            shadowOf(application.contentResolver).registerOutputStream(uri, ByteArrayOutputStream())
+            viewModel.onTextChange("texte")
+            viewModel.saveToNewUri(uri)
+            waitFor { viewModel.currentUri.value == uri.toString() }
+            assertFalse(viewModel.isReadOnly.value)
+        }
 }

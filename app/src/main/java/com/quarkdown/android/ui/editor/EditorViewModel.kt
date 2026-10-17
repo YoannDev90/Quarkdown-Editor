@@ -93,6 +93,19 @@ class EditorViewModel(
         documentRepository.uriFlow
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /**
+     * Document ouvert en lecture seule (grant SAF sans permission d'écriture).
+     * Dérivé de [currentUri] : recalculé à chaque changement d'URI, faux en
+     * mode fallback démo. L'UI grise « Enregistrer » ; « Enregistrer sous… »
+     * reste actif (il écrit sur une nouvelle URI).
+     */
+    val isReadOnly: StateFlow<Boolean> =
+        currentUri
+            .map { uriString ->
+                uriString != null && !documentRepository.isWritable(Uri.parse(uriString))
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     private var autosaveJob: Job? = null
 
     /**
@@ -334,8 +347,12 @@ class EditorViewModel(
             _isSaved.value = true
         } catch (_: Exception) {
             // Permission révoquée ou fichier inaccessible — fallback démo.
+            // Signalé à l'utilisateur : le buffer est conservé sur l'appareil,
+            // mais plus sur le fichier d'origine (URI abandonnée).
+            val name = uri.lastPathSegment ?: uri.toString()
             documentRepository.saveUri(null, null)
             saveToFallback(content)
+            _lastError.value = "Échec de l'enregistrement : $name — brouillon conservé sur l'appareil"
         }
     }
 
