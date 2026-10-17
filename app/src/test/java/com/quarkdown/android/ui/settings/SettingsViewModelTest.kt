@@ -3,7 +3,9 @@ package com.quarkdown.android.ui.settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import com.quarkdown.android.util.SettingsImportException
 import com.quarkdown.android.util.SettingsRepository
+import com.quarkdown.android.util.SettingsSnapshot
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,6 +18,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -154,5 +158,131 @@ class SettingsViewModelTest {
 
         assertEventually { repository.settings.first().editorFontSize == 22f }
         assertEquals(22f, repository.editorFontSize.first())
+    }
+
+    @Test
+    fun `setMinimap - propage au dépôt`() = runTest(dispatcher) {
+        val repository = createRepository()
+        val viewModel = SettingsViewModel(application, repository)
+
+        viewModel.setMinimap(true)
+
+        assertEventually { repository.settings.first().minimap }
+    }
+
+    // --- Export / import des réglages ---
+
+    @Test
+    fun `exportSettingsJson - importSettings - round-trip restaure les valeurs`() =
+        runTest(dispatcher) {
+            val repository = createRepository()
+            val viewModel = SettingsViewModel(application, repository)
+            viewModel.setFontSize(18)
+            viewModel.setPreviewDebounce(250L)
+            viewModel.setDynamicColor(false)
+            viewModel.setMinimap(true)
+
+            assertEventually {
+                repository.settings.first().let {
+                    it.editorFontSize == 18f &&
+                        it.previewDebounceMs == 250L &&
+                        !it.useDynamicColor &&
+                        it.minimap
+                }
+            }
+            val json = viewModel.exportSettingsJson()
+
+            // Un second dépôt simule la restauration sur un autre appareil.
+            val restored = createRepository()
+            restored.apply(SettingsSnapshot.fromJson(json))
+            val settings = restored.settings.first()
+            assertEquals(18f, settings.editorFontSize)
+            assertEquals(250L, settings.previewDebounceMs)
+            assertTrue(!settings.useDynamicColor)
+            assertTrue(settings.minimap)
+        }
+
+    @Test
+    fun `exportSettingsJson - omet les documents récents`() = runTest(dispatcher) {
+        val repository = createRepository()
+        val viewModel = SettingsViewModel(application, repository)
+        repository.addRecentDocument("notes.qd")
+
+        val json = viewModel.exportSettingsJson()
+
+        assertTrue(!json.contains("notes.qd"))
+        assertTrue(!json.contains("recentDocuments"))
+    }
+
+    @Test
+    fun `importSettings - JSON corrompu lève SettingsImportException`() =
+        runTest(dispatcher) {
+            val repository = createRepository()
+            val viewModel = SettingsViewModel(application, repository)
+
+            assertThrows(SettingsImportException::class.java) {
+                runBlocking { viewModel.importSettings("{pas du json") }
+            }
+            // Rien n'a été écrit.
+            assertEquals(
+                SettingsRepository.DEFAULT_FONT_SIZE,
+                repository.settings.first().editorFontSize,
+            )
+        }
+
+    // --- Thème custom ---
+
+    @Test
+    fun `importTheme - stocke le JSON et bascule le preset custom`() = runTest(dispatcher) {
+        val repository = createRepository()
+        val viewModel = SettingsViewModel(application, repository)
+        val json = """{"name":"Néon","light":{"primary":"#FF00FF"}}"""
+
+        runBlocking { viewModel.importTheme(json) }
+
+        assertEquals(SettingsRepository.THEME_PRESET_CUSTOM, repository.themePreset.first())
+        assertEquals(json, repository.customTheme.first())
+    }
+
+    @Test
+    fun `importTheme - JSON invalide ne stocke rien`() = runTest(dispatcher) {
+        val repository = createRepository()
+        val viewModel = SettingsViewModel(application, repository)
+
+        assertThrows(SettingsImportException::class.java) {
+            runBlocking { viewModel.importTheme("{pas du json") }
+        }
+        assertNull(repository.customTheme.first())
+        assertEquals(SettingsRepository.THEME_PRESET_DEFAULT, repository.themePreset.first())
+    }
+
+    @Test
+    fun `resetTheme - purge le thème et revient au preset default`() = runTest(dispatcher) {
+        val repository = createRepository()
+        val viewModel = SettingsViewModel(application, repository)
+        runBlocking {
+            repository.setCustomTheme("""{"name":"Néon"}""")
+            repository.setThemePreset(SettingsRepository.THEME_PRESET_CUSTOM)
+        }
+
+        viewModel.resetTheme()
+
+        assertEventually {
+            repository.customTheme.first() == null &&
+                repository.themePreset.first() == SettingsRepository.THEME_PRESET_DEFAULT
+        }
+    }
+
+    @Test
+    fun `setThemePreset - propage au dépôt`() = runTest(dispatcher) {
+        val repository = createRepository()
+        val viewModel = SettingsViewModel(application, repository)
+        runBlocking { repository.setCustomTheme("""{"name":"Néon"}""") }
+
+        viewModel.setThemePreset(SettingsRepository.THEME_PRESET_CUSTOM)
+
+        assertEventually {
+            repository.themePreset.first() == SettingsRepository.THEME_PRESET_CUSTOM
+        }
     }
 }

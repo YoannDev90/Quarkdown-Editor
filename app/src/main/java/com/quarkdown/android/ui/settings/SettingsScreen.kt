@@ -1,7 +1,14 @@
 package com.quarkdown.android.ui.settings
 
+import android.content.Context
+import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -10,8 +17,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,11 +29,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -32,25 +44,44 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.quarkdown.android.BuildConfig
+import com.quarkdown.android.ui.theme.CustomTheme
+import com.quarkdown.android.ui.theme.themeSwatches
+import com.quarkdown.android.util.SettingsImportException
+import com.quarkdown.android.util.SettingsRepository
+import com.quarkdown.android.util.SettingsSnapshot
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private const val FONT_SIZE_MIN = 10f
-private const val FONT_SIZE_MAX = 24f
 private val DEBOUNCE_CHOICES = listOf(250L, 500L, 1000L)
 
+/** Nom de fichier suggéré à l'export des réglages (`CreateDocument`). */
+private const val EXPORT_SUGGESTED_NAME = "quarkdown-settings.json"
+
+/** Type MIME unique manipulé par l'export/import de réglages et de thèmes. */
+private val JSON_MIME = arrayOf("application/json")
+
 /**
- * Écran des réglages applicatifs : éditeur, preview, apparence, à propos.
+ * Écran des réglages applicatifs : éditeur, preview, apparence, thèmes,
+ * sauvegarde, à propos.
  *
  * Les valeurs sont persistées via [SettingsViewModel] (DataStore) et se
- * répercutent immédiatement sur le thème et l'éditeur.
+ * répercutent immédiatement sur le thème et l'éditeur. L'export/import des
+ * réglages et l'import de thème passent par des launchers SAF enregistrés ici
+ * même — rien n'est ajouté au shell de l'application.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +91,79 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Export : CreateDocument suggère le nom, on écrit le JSON via ContentResolver.
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val success = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = viewModel.exportSettingsJson()
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Flux d'écriture indisponible")
+                    stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                }.isSuccess
+            }
+            snackbarHostState.showSnackbar(
+                if (success) "Réglages exportés" else "Échec de l'export des réglages",
+            )
+        }
+    }
+
+    // Import de réglages : OpenDocument (application/json) puis restauration.
+    val importSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val message = try {
+                val json = readTextOrNull(context, uri)
+                if (json == null) {
+                    "Impossible de lire le fichier"
+                } else {
+                    viewModel.importSettings(json)
+                    "Réglages importés"
+                }
+            } catch (e: SettingsImportException) {
+                e.message ?: "Fichier de réglages invalide"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Impossible de lire le fichier"
+            }
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    // Import de thème custom : même format JSON, autre emplacement de stockage.
+    val importThemeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val message = try {
+                val json = readTextOrNull(context, uri)
+                if (json == null) {
+                    "Impossible de lire le fichier"
+                } else {
+                    viewModel.importTheme(json)
+                    "Thème importé"
+                }
+            } catch (e: SettingsImportException) {
+                e.message ?: "Thème invalide"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Impossible de lire le fichier"
+            }
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -76,6 +180,7 @@ fun SettingsScreen(
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -88,10 +193,12 @@ fun SettingsScreen(
                 wordWrap = settings.editorWordWrap,
                 autoClose = settings.autoCloseBrackets,
                 autoIndent = settings.autoIndent,
+                minimap = settings.minimap,
                 onFontSizeChange = viewModel::setFontSize,
                 onWordWrapChange = viewModel::setWordWrap,
                 onAutoCloseChange = viewModel::setAutoCloseBrackets,
                 onAutoIndentChange = viewModel::setAutoIndent,
+                onMinimapChange = viewModel::setMinimap,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             PreviewSection(
@@ -104,10 +211,29 @@ fun SettingsScreen(
                 onDynamicColorChange = viewModel::setDynamicColor,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            ThemeSection(
+                themePreset = settings.themePreset,
+                customThemeJson = settings.customThemeJson,
+                onPresetChange = viewModel::setThemePreset,
+                onImportTheme = { importThemeLauncher.launch(JSON_MIME) },
+                onResetTheme = viewModel::resetTheme,
+            )
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            BackupSection(
+                onExport = { exportLauncher.launch(EXPORT_SUGGESTED_NAME) },
+                onImport = { importSettingsLauncher.launch(JSON_MIME) },
+            )
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             AboutSection()
         }
     }
 }
+
+/** Lit un fichier texte via [android.content.ContentResolver] (hors thread principal). */
+private suspend fun readTextOrNull(context: Context, uri: Uri): String? =
+    withContext(Dispatchers.IO) {
+        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+    }
 
 @Composable
 private fun EditorSection(
@@ -115,10 +241,12 @@ private fun EditorSection(
     wordWrap: Boolean,
     autoClose: Boolean,
     autoIndent: Boolean,
+    minimap: Boolean,
     onFontSizeChange: (Int) -> Unit,
     onWordWrapChange: (Boolean) -> Unit,
     onAutoCloseChange: (Boolean) -> Unit,
     onAutoIndentChange: (Boolean) -> Unit,
+    onMinimapChange: (Boolean) -> Unit,
 ) {
     SettingsSection(title = "Éditeur") {
         var pendingFontSize by remember(fontSize) { mutableFloatStateOf(fontSize) }
@@ -130,8 +258,8 @@ private fun EditorSection(
             value = pendingFontSize,
             onValueChange = { pendingFontSize = it },
             onValueChangeFinished = { onFontSizeChange(pendingFontSize.roundToInt()) },
-            valueRange = FONT_SIZE_MIN..FONT_SIZE_MAX,
-            steps = (FONT_SIZE_MAX - FONT_SIZE_MIN).toInt() - 1,
+            valueRange = SettingsSnapshot.FONT_SIZE_MIN..SettingsSnapshot.FONT_SIZE_MAX,
+            steps = (SettingsSnapshot.FONT_SIZE_MAX - SettingsSnapshot.FONT_SIZE_MIN).toInt() - 1,
             modifier = Modifier.fillMaxWidth(),
         )
         SettingsRow(
@@ -151,6 +279,12 @@ private fun EditorSection(
             supporting = "Reprend l'indentation de la ligne précédente",
         ) {
             Switch(checked = autoIndent, onCheckedChange = onAutoIndentChange)
+        }
+        SettingsRow(
+            title = "Minimap",
+            supporting = "Aperçu réduit du document en marge",
+        ) {
+            Switch(checked = minimap, onCheckedChange = onMinimapChange)
         }
     }
 }
@@ -208,6 +342,113 @@ private fun AppearanceSection(
                 onCheckedChange = onDynamicColorChange,
                 enabled = dynamicColorAvailable,
             )
+        }
+    }
+}
+
+/**
+ * Section Thèmes : preset par défaut ou custom (importé), aperçu des couleurs
+ * et purge du thème importé.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemeSection(
+    themePreset: String,
+    customThemeJson: String?,
+    onPresetChange: (String) -> Unit,
+    onImportTheme: () -> Unit,
+    onResetTheme: () -> Unit,
+) {
+    val dark = isSystemInDarkTheme()
+    val custom = remember(customThemeJson) {
+        customThemeJson?.let(CustomTheme::fromJsonOrNull)
+    }
+    val hasCustom = customThemeJson != null
+    SettingsSection(title = "Thèmes") {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SegmentedButton(
+                selected = themePreset == SettingsRepository.THEME_PRESET_DEFAULT,
+                onClick = { onPresetChange(SettingsRepository.THEME_PRESET_DEFAULT) },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            ) {
+                Text("Par défaut")
+            }
+            SegmentedButton(
+                selected = themePreset == SettingsRepository.THEME_PRESET_CUSTOM,
+                onClick = { onPresetChange(SettingsRepository.THEME_PRESET_CUSTOM) },
+                enabled = hasCustom,
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            ) {
+                Text("Custom")
+            }
+        }
+        Text(
+            text = "Aperçu",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        SwatchRow(label = "Clair", colors = themeSwatches(custom, dark = false))
+        SwatchRow(label = "Sombre", colors = themeSwatches(custom, dark = true))
+        OutlinedButton(
+            onClick = onImportTheme,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Importer un thème…")
+        }
+        OutlinedButton(
+            onClick = onResetTheme,
+            enabled = hasCustom,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Réinitialiser le thème")
+        }
+    }
+}
+
+/** Rangée de 5 pastilles de couleur (rôles primary, secondary, surface, background, error). */
+@Composable
+private fun SwatchRow(label: String, colors: List<Color>) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            colors.forEach { color ->
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .background(color, CircleShape),
+                )
+            }
+        }
+    }
+}
+
+/** Section Sauvegarde : export/import des réglages au format JSON. */
+@Composable
+private fun BackupSection(
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+) {
+    SettingsSection(title = "Sauvegarde") {
+        Text(
+            text = "Exporte ou restaure vos réglages (hors documents récents) au format JSON.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(
+            onClick = onExport,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Exporter les réglages…")
+        }
+        OutlinedButton(
+            onClick = onImport,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Importer…")
         }
     }
 }
