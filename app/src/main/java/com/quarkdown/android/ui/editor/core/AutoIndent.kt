@@ -9,11 +9,14 @@ private val ORDERED_MARKER = Regex("""^(\d+)([.)])(\s+)""")
 /** Puce non ordonnée : `-`, `*` ou `+`. */
 private val UNORDERED_MARKER = Regex("""^([-*+])(\s+)""")
 
+/** Tâche : case `[ ]`/`[x]`/`[X]` juste après un marqueur de puce. */
+private val TASK_MARKER = Regex("""^(?:\d+[.)]|[-*+])\s+\[[ xX]\]\s+""")
+
 /** Blockquote : `>` suivi d'un espace optionnel. */
 private val BLOCKQUOTE_MARKER = Regex("""^>(\s?)""")
 
-/** Marqueur vide (liste/quote abandonnée à la Entrée). */
-private val EMPTY_MARKER = Regex("""^(\d+[.)]|[-*+]|>)\s*$""")
+/** Marqueur vide (liste/quote/tâche abandonnée à la Entrée). */
+private val EMPTY_MARKER = Regex("""^(\d+[.)]|[-*+]|>)(\s+\[[ xX]\])?\s*$""")
 
 /**
  * Retourne la chaîne à insérer à [cursorPos] quand l'utilisateur presse
@@ -22,9 +25,12 @@ private val EMPTY_MARKER = Regex("""^(\d+[.)]|[-*+]|>)\s*$""")
  *
  * Continuations :
  * - `- `/`* `/`+ ` → nouvelle puce de même type ;
- * - `1. `/`2) ` → puce ordonnée incrémentée (`2. `, `3) `) ;
+ * - `- [ ] `/`- [x] ` → nouvelle case vide (`- [ ] `) ;
+ * - `1. `/`2) ` → puce ordonnée incrémentée (`2. `, `3) `), case de tâche
+ *   conservée si présente (`1. [ ] ` → `2. [ ] `) ;
  * - `> ` → blockquote continué ;
- * - marqueur vide (ex. `- ` sans contenu) → aucune continuation (la liste s'arrête) ;
+ * - marqueur vide (ex. `- ` ou `- [ ]` sans contenu) → aucune continuation
+ *   (la liste s'arrête) ;
  * - ligne vide → simple retour à la ligne, indentation seule.
  */
 fun computeNewLine(text: String, cursorPos: Int): String {
@@ -68,12 +74,15 @@ private fun String.listContinuation(): String {
     if (content.isBlank()) return ""
     if (EMPTY_MARKER.matches(content)) return ""
 
+    // Tâche (`- [ ] x`, `1. [x] x`) : la case est réinitialisée à vide.
+    val task = if (TASK_MARKER.find(content) != null) "[ ] " else ""
+
     ORDERED_MARKER.find(content)?.let { match ->
         val number = match.groupValues[1].toLongOrNull() ?: return ""
-        return "${number + 1}${match.groupValues[2]}${match.groupValues[3]}"
+        return "${number + 1}${match.groupValues[2]}${match.groupValues[3]}$task"
     }
     UNORDERED_MARKER.find(content)?.let { match ->
-        return "${match.groupValues[1]}${match.groupValues[2]}"
+        return "${match.groupValues[1]}${match.groupValues[2]}$task"
     }
     BLOCKQUOTE_MARKER.find(content)?.let { match ->
         val space = match.groupValues[1].ifEmpty { " " }

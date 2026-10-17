@@ -56,6 +56,28 @@ class AutoIndentTest {
     }
 
     @Test
+    fun `computeNewLine - tache non cochée continue`() {
+        assertEquals("\n- [ ] ", computeNewLine("- [ ] item", 10))
+    }
+
+    @Test
+    fun `computeNewLine - tache cochée - case réinitialisée`() {
+        assertEquals("\n- [ ] ", computeNewLine("- [x] item", 10))
+        assertEquals("\n* [ ] ", computeNewLine("* [X] item", 10))
+    }
+
+    @Test
+    fun `computeNewLine - tache ordonnée - numéro incrémenté et case conservée`() {
+        assertEquals("\n2. [ ] ", computeNewLine("1. [ ] item", 11))
+        assertEquals("\n4) [ ] ", computeNewLine("3) [x] item", 11))
+    }
+
+    @Test
+    fun `computeNewLine - indentation + tache`() {
+        assertEquals("\n  - [ ] ", computeNewLine("  - [ ] item", 12))
+    }
+
+    @Test
     fun `computeNewLine - puce ordonnée incrémentée`() {
         assertEquals("\n2. ", computeNewLine("1. item", 7))
         assertEquals("\n4) ", computeNewLine("3) item", 7))
@@ -75,6 +97,7 @@ class AutoIndentTest {
     fun `computeNewLine - marqueur vide - la liste s'arrête`() {
         assertEquals("\n", computeNewLine("- ", 2))
         assertEquals("\n", computeNewLine("1. ", 3))
+        assertEquals("\n", computeNewLine("- [ ]", 5))
         // L'indentation est conservée, seule la puce disparaît.
         assertEquals("\n  ", computeNewLine("  * ", 4))
     }
