@@ -46,8 +46,15 @@ private val DarkColors = darkColorScheme(
  * [SettingsRepository] : sur Android 12+ elles sont donc éditables depuis l'écran
  * Réglages. Passer un [dynamicColor] explicite contourne le réglage.
  *
+ * Preset `custom` : si l'utilisateur a importé un thème ([CustomTheme]),
+ * ses couleurs remplacent les palettes intégrées (variante claire/sombre selon
+ * le mode système). **`useDynamicColor` est ignoré en preset custom** — le JSON
+ * importé prime sur Material You ; un thème corrompu retombe silencieusement
+ * sur les palettes par défaut.
+ *
  * Fournit aussi [LocalEditorFontSize], [LocalEditorWordWrap],
- * [LocalEditorAutoClose] et [LocalEditorAutoIndent] aux écrans filles.
+ * [LocalEditorAutoClose], [LocalEditorAutoIndent] et [LocalEditorMinimap]
+ * aux écrans filles.
  */
 @Composable
 fun QuarkdownTheme(
@@ -64,6 +71,20 @@ fun QuarkdownTheme(
 
     val useDynamicColor = dynamicColor ?: settings.useDynamicColor
     val colorScheme = when {
+        settings.themePreset == SettingsRepository.THEME_PRESET_CUSTOM -> {
+            val custom = remember(settings.customThemeJson) {
+                settings.customThemeJson?.let(CustomTheme::fromJsonOrNull)
+            }
+            when {
+                custom != null && darkTheme -> custom.toDarkScheme(DarkColors)
+                custom != null -> custom.toLightScheme(LightColors)
+                useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                    if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                }
+                darkTheme -> DarkColors
+                else -> LightColors
+            }
+        }
         useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -76,10 +97,26 @@ fun QuarkdownTheme(
         LocalEditorWordWrap provides settings.editorWordWrap,
         LocalEditorAutoClose provides settings.autoCloseBrackets,
         LocalEditorAutoIndent provides settings.autoIndent,
+        LocalEditorMinimap provides settings.minimap,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             content = content,
         )
     }
+}
+
+/**
+ * Couleurs d'aperçu (5 rôles) affichées dans la section Thèmes des réglages,
+ * pour les variantes claire puis sombre. [custom] null (ou sans rôle renseigné)
+ * → palette built-in correspondante.
+ */
+internal fun themeSwatches(custom: CustomTheme?, dark: Boolean): List<Color> {
+    val scheme = when {
+        custom != null && dark -> custom.toDarkScheme(DarkColors)
+        custom != null -> custom.toLightScheme(LightColors)
+        dark -> DarkColors
+        else -> LightColors
+    }
+    return listOf(scheme.primary, scheme.secondary, scheme.surface, scheme.background, scheme.error)
 }
