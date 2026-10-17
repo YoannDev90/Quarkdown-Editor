@@ -4,6 +4,9 @@
 # Versions are pinned, not "latest": everyone (and CI) must get the exact same
 # formatter output, otherwise ktlint disagreements turn into commit noise.
 [tools]
+# Pin JDK 21 ici : le java global (27) déclenche un daemon Gradle jetable,
+# une recompilation complète et le warning Kotlin « fallback JVM_25 ».
+java = "21"
 pre-commit = "latest"
 ktlint = "1.5.0"
 
