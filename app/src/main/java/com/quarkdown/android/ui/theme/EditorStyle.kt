@@ -36,3 +36,12 @@ val LocalEditorAutoClose = staticCompositionLocalOf { true }
  * et conditionne `applyAutoIndent` à cette valeur.
  */
 val LocalEditorAutoIndent = staticCompositionLocalOf { true }
+
+/**
+ * Minimap de l'éditeur (affichage réduit du texte en marge), pilotée par les
+ * réglages — désactivée par défaut.
+ *
+ * Contrat pour l'écran d'éditeur : lire `LocalEditorMinimap.current` et
+ * n'écrire que via `SettingsRepository.setMinimap`. Fourni par [QuarkdownTheme].
+ */
+val LocalEditorMinimap = staticCompositionLocalOf { false }
