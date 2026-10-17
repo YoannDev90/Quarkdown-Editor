@@ -68,6 +68,7 @@ fun QuarkdownApp() {
     val text by editorViewModel.text.collectAsStateWithLifecycle()
     val isSaved by editorViewModel.isSaved.collectAsStateWithLifecycle()
     val isReadOnly by editorViewModel.isReadOnly.collectAsStateWithLifecycle()
+    val currentUri by editorViewModel.currentUri.collectAsStateWithLifecycle()
     val pendingUri by editorViewModel.pendingUri.collectAsStateWithLifecycle()
     val lastError by editorViewModel.lastError.collectAsStateWithLifecycle()
     val previewState by previewViewModel.state.collectAsStateWithLifecycle()
@@ -139,6 +140,7 @@ fun QuarkdownApp() {
             FileActionsRow(
                 isSaved = isSaved,
                 isReadOnly = isReadOnly,
+                hasUri = currentUri != null,
                 onSaveAs = { createLauncher.launch("document.qd") },
                 onOpen = { openLauncher.launch(arrayOf("*/*")) },
                 onSave = { editorViewModel.saveToUri() },
@@ -320,11 +322,16 @@ private fun SettingsToggle(
  * En lecture seule ([isReadOnly] : grant SAF sans permission d'écriture),
  * « Enregistrer » est grisé et l'état est affiché — « Enregistrer sous… »
  * reste actif : écrire sur une nouvelle URI reste possible.
+ *
+ * Sans URI courante ([hasUri] = mode démo), « Enregistrer » est aussi grisé :
+ * `EditorViewModel.saveToUri` y est un no-op (le fichier démo est tenu par
+ * l'autosave, pas par la sauvegarde manuelle).
  */
 @Composable
 private fun FileActionsRow(
     isSaved: Boolean,
     isReadOnly: Boolean,
+    hasUri: Boolean,
     onSaveAs: () -> Unit,
     onOpen: () -> Unit,
     onSave: () -> Unit,
@@ -342,7 +349,10 @@ private fun FileActionsRow(
         ) {
             TextButton(onClick = onSaveAs) { Text("Enregistrer sous…") }
             TextButton(onClick = onOpen) { Text("Ouvrir") }
-            TextButton(onClick = onSave, enabled = !isReadOnly) { Text("Enregistrer") }
+            TextButton(
+                onClick = onSave,
+                enabled = !isReadOnly && hasUri,
+            ) { Text("Enregistrer") }
             Spacer(modifier = Modifier.weight(1f))
             if (isReadOnly) {
                 Text(
