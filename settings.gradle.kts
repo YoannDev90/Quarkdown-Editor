@@ -63,4 +63,5 @@ includeBuild(quarkdownDir.path) {
 }
 
 rootProject.name = "Quarkdown"
+include(":core")
 include(":app")

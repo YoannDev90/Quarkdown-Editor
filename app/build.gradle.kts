@@ -75,6 +75,9 @@ android {
 }
 
 dependencies {
+    // Logique pure partagée Android ⇄ desktop (editor/diff/files/document/settings).
+    implementation(project(":core"))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
