@@ -29,6 +29,15 @@ val syncHtmlRuntime by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("install/lib/html"))
 }
 
+// Meme demo que :app (source unique : app/src/main/assets), embarque dans le jar
+// puis extrait au premier lancement vers ~/.quarkdown/documents (cf. Main.kt).
+val syncDemoAssets by tasks.registering(Sync::class) {
+    group = "build"
+    description = "Copie le demo depuis :app vers les ressources desktop."
+    from(rootProject.file("app/src/main/assets"))
+    into(layout.buildDirectory.dir("generated/demoAssets"))
+}
+
 kotlin {
     jvm("desktop") {
         compilerOptions {
@@ -38,6 +47,8 @@ kotlin {
 
     sourceSets {
         val desktopMain by getting {
+            resources.srcDir(layout.buildDirectory.dir("generated/demoAssets"))
+
             dependencies {
                 implementation(project(":core"))
                 implementation(compose.desktop.currentOs)
@@ -82,4 +93,9 @@ compose.desktop {
 // The Compose plugin creates these tasks after script evaluation, hence matching/configureEach.
 tasks.matching { it.name == "run" || it.name == "desktopJar" }.configureEach {
     dependsOn(syncHtmlRuntime)
+}
+
+// Les ressources du demo doivent etre copiees avant leur traitement.
+tasks.matching { it.name == "desktopProcessResources" }.configureEach {
+    dependsOn(syncDemoAssets)
 }

@@ -38,6 +38,42 @@ private const val PREVIEW_DEBOUNCE_MS = 400L
 
 private val homeDir = File(System.getProperty("user.home") ?: ".")
 
+private val documentsDir = File(homeDir, ".quarkdown/documents")
+
+/** Ressources du demo empaquetees dans le jar (chemins relatifs a `documents/`). */
+private val DEMO_RESOURCES = listOf("demo/demo.qd", "demo/demo.txt", "demo/demo.csv", "demo/demo.bib")
+
+/**
+ * Installe `demo/demo.qd` (+ fichiers compagnons) comme document par defaut,
+ * si aucun document n'existe encore (ou s'il est vide). Les fichiers sont extraits
+ * cote a cote dans `~/.quarkdown/documents/` pour que les chemins relatifs du demo
+ * (`.read`, `.csv`, `.bibliography`) restent valides. Meme mecanisme que l'app Android
+ * (EditorViewModel.seedDemoIfNeeded).
+ */
+private fun seedDemoIfNeeded(documentFile: File) {
+    if (documentFile.exists() && documentFile.length() > 0) return
+    val directory = documentFile.parentFile ?: return
+    for (resourcePath in DEMO_RESOURCES) {
+        val target =
+            File(
+                directory,
+                documentFile.name.takeIf { resourcePath.endsWith(".qd") }
+                    ?: resourcePath.substringAfterLast('/'),
+            )
+        val input =
+            Thread.currentThread().contextClassLoader.getResourceAsStream(resourcePath) ?: return
+        input.use { source -> target.outputStream().use { output -> source.copyTo(output) } }
+    }
+}
+
+/** Document ouvert au demarrage : le demo installe au premier lancement. */
+private val initialDocument: File
+    get() =
+        documentsDir
+            .apply { mkdirs() }
+            .let { File(it, "document.qd") }
+            .also { seedDemoIfNeeded(it) }
+
 fun main() =
     application {
         Window(
@@ -46,7 +82,7 @@ fun main() =
             state = rememberWindowState(width = 1120.dp, height = 720.dp),
         ) {
             MaterialTheme {
-                QuarkdownApp()
+                QuarkdownApp(initialDocument = initialDocument)
             }
         }
     }
@@ -68,12 +104,19 @@ private val sampleDocument =
     """.trimIndent()
 
 @Composable
-fun QuarkdownApp() {
-    var source by remember { mutableStateOf(sampleDocument) }
+fun QuarkdownApp(initialDocument: File) {
+    var source by remember {
+        mutableStateOf(
+            runCatching {
+                initialDocument.takeIf { it.exists() && it.length() > 0 }?.readText()
+            }.getOrNull()
+                ?: sampleDocument,
+        )
+    }
     var previewUrl by remember { mutableStateOf<String?>(null) }
     var previewVersion by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf("Pret") }
-    var currentFile by remember { mutableStateOf<File?>(null) }
+    var currentFile by remember { mutableStateOf<File?>(initialDocument.takeIf { it.exists() }) }
 
     val scope = rememberCoroutineScope()
     val store = remember { FileDocumentStore() }
