@@ -19,6 +19,7 @@ import com.quarkdown.rendering.html.HtmlExportOptions
 import com.quarkdown.rendering.html.extension.html
 import com.quarkdown.stdlib.Stdlib
 import dev.quarkdown.editor.platform.ContextAssetLoader
+import dev.quarkdown.editor.platform.HtmlRuntimeInstaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -57,8 +58,8 @@ class QdCompiler(
     /** Racine d'installation Quarkdown, ex. `filesDir/quarkdown-install/lib`. */
     private val installLibDir = File(assetLoader.runtimeInstallDir, "lib")
 
-    /** Sous-arbre HTML de l'installation : `<install>/lib/html`. */
-    private val htmlResourcesDir = File(installLibDir, "html")
+    /** Extrait `<install>/lib/html` depuis les assets au premier appel. */
+    private val htmlRuntime = HtmlRuntimeInstaller(appContext, assetLoader)
 
     private val installLayout = InstallLayout(InstallLayoutDirectory(installLibDir.toFsEntry()))
 
@@ -68,7 +69,7 @@ class QdCompiler(
     ): File =
         withContext(Dispatchers.IO) {
             try {
-                ensureRuntimeInstalled()
+                htmlRuntime.ensureInstalled()
                 currentCoroutineContext().ensureActive()
 
                 outDir.mkdirs()
@@ -124,50 +125,6 @@ class QdCompiler(
         )
     }
 
-    /**
-     * Extrait `assets/html-runtime/{lib,script,theme}` vers `filesDir/quarkdown-install/lib/html/`
-     * si nécessaire (premier lancement ou mise à jour de l'application).
-     */
-    private fun ensureRuntimeInstalled() {
-        val stamp = runtimeStamp()
-        val marker = File(assetLoader.runtimeInstallDir, ".runtime")
-        if (marker.isFile && marker.readText() == stamp && htmlResourcesDir.isDirectory) return
-
-        if (htmlResourcesDir.exists()) htmlResourcesDir.deleteRecursively()
-        htmlResourcesDir.mkdirs()
-        for (child in ASSET_ROOT_CHILDREN) {
-            copyAssetDirectory("$ASSET_ROOT/$child", File(htmlResourcesDir, child))
-        }
-        marker.parentFile?.mkdirs()
-        marker.writeText(stamp)
-    }
-
-    private fun runtimeStamp(): String =
-        runCatching {
-            appContext.packageManager
-                .getPackageInfo(appContext.packageName, 0)
-                .lastUpdateTime
-                .toString()
-        }.getOrElse { "unknown" }
-
-    private fun copyAssetDirectory(
-        assetPath: String,
-        target: File,
-    ) {
-        val children = assetLoader.list(assetPath)
-        if (children.isEmpty()) {
-            target.parentFile?.mkdirs()
-            assetLoader.open(assetPath).use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            }
-            return
-        }
-        target.mkdirs()
-        for (child in children) {
-            copyAssetDirectory("$assetPath/$child", File(target, child))
-        }
-    }
-
     private fun describe(error: Throwable): String =
         when (error) {
             is FunctionCallRuntimeException -> describe(error.cause ?: error)
@@ -186,8 +143,6 @@ class QdCompiler(
     private fun detail(error: Throwable): String = error.message?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName
 
     companion object {
-        private const val ASSET_ROOT = "html-runtime"
-        private val ASSET_ROOT_CHILDREN = listOf("lib", "script", "theme")
         private const val OUTPUT_RESOURCE_NAME = "preview"
         private const val OUTPUT_HTML_NAME = "index.html"
 
