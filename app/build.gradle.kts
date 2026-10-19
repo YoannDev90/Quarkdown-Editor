@@ -115,9 +115,22 @@ val syncHtmlRuntime by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("generated/assets/html-runtime"))
 }
 
+// Le catalogue stdlib du LSP (completions + hover) est la doc Dokka générée par
+// quarkdoc, pas un contenu à versionner ici.
+val syncQdDocs by tasks.registering(Sync::class) {
+    group = "build"
+    description = "Copie le catalogue de doc stdlib (quarkdoc) dans les assets de l'app."
+
+    dependsOn(gradle.includedBuild("quarkdown-src").task(":quarkdocGenerate"))
+
+    from(rootProject.file("quarkdown-src/build/docs/quarkdown-stdlib"))
+    into(layout.buildDirectory.dir("generated/assets/qd-docs"))
+}
+
 tasks.named("preBuild") {
     dependsOn(copyTreeSitterQueries)
     dependsOn(syncHtmlRuntime)
+    dependsOn(syncQdDocs)
 }
 
 dependencies {

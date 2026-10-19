@@ -64,19 +64,21 @@ build assemble les artefacts à la volée.
 | `app/src/main/cpp/third_party/tree-sitter` | Runtime tree-sitter (v0.27.1) |
 | `tools` | Outils dev partagés (YoannDev90/android-tools) |
 
-Au build, deux choses sont générées dans `app/build/generated/assets/`
+Au build, trois choses sont générées dans `app/build/generated/assets/`
 (exposées comme source d'assets, jamais commitées) :
 
 - `queries/` : requêtes `highlights.scm` copiées depuis le submodule tree-sitter.
 - `html-runtime/` : runtime HTML compilé de `quarkdown-html` (thèmes, KaTeX,
   mermaid, highlight.js…), copié par la tâche `:app:syncHtmlRuntime`.
+- `qd-docs/` : catalogue de doc stdlib Dokka (completions/hover LSP), copié
+  depuis `:quarkdocGenerate` par la tâche `:app:syncQdDocs`.
 
 ## Structure du projet
 
 ```
 app/src/main/
 ├─ cpp/                    # grammaires + runtime tree-sitter (submodules) + JNI
-├─ assets/                 # qd-docs (catalogue LSP), demo… (html-runtime/queries générés au build)
+├─ assets/                 # demo… (qd-docs, html-runtime, queries générés au build)
 └─ java/com/quarkdown/android/
    ├─ ui/editor/           # écrans Compose (éditeur, preview, réglages)
    ├─ highlight/           # coloration tree-sitter → AnnotatedString
