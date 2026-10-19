@@ -33,30 +33,50 @@ Quarkdown est écrit en Kotlin/JVM → le compilateur et le LSP sont **embarqué
 
 ## Build
 
+Prérequis (gérés par `mise` quand c'est possible) :
+
+- **mise** : `mise install` installe JDK 21, Node 22, ktlint, pre-commit.
+- **Android SDK** (`ANDROID_HOME`) : platforms 35/37, build-tools, NDK 27.
+- **Submodules git** : `mise run submodules` (quarkdown, grammaires tree-sitter, android-tools).
+
 ```bash
+mise install && mise run submodules
 export ANDROID_HOME=$HOME/.local/share/mise/installs/android-sdk/23.0
-export JAVA_HOME=$HOME/.local/share/mise/installs/java/21
 
 ./gradlew :app:assembleDebug
+# ou : mise run debug
 ```
 
 Le résultat est dans `app/build/outputs/apk/debug/`.
 
-### Prérequis
+Node/npm est requis par le build : il sert au bundle du runtime HTML
+(`:quarkdown-html:bundleThirdParty` — esbuild, sass, copie des libs tierces).
 
-- JDK 21
-- Android SDK (platforms 35/37, build-tools, NDK 27)
-- Jars Quarkdown dans `app/libs/` : copier depuis `/opt/quarkdown/lib/` (voir `plan.md` pour la liste)
+### Sources externes (submodules)
+
+Rien de vendoré : les dépendances sources vivent dans des submodules et le
+build assemble les artefacts à la volée.
+
+| Submodule | Rôle |
+|---|---|
+| `quarkdown-src` | Compilateur Quarkdown (includeBuild), piné sur iamgio/quarkdown#737 |
+| `app/src/main/cpp/grammars/tree-sitter-quarkdown` | Grammaires tree-sitter block + inline (kinten108101) |
+| `app/src/main/cpp/third_party/tree-sitter` | Runtime tree-sitter (v0.27.1) |
+| `tools` | Outils dev partagés (YoannDev90/android-tools) |
+
+Au build, deux choses sont générées dans `app/build/generated/assets/`
+(exposées comme source d'assets, jamais commitées) :
+
+- `queries/` : requêtes `highlights.scm` copiées depuis le submodule tree-sitter.
+- `html-runtime/` : runtime HTML compilé de `quarkdown-html` (thèmes, KaTeX,
+  mermaid, highlight.js…), copié par la tâche `:app:syncHtmlRuntime`.
 
 ## Structure du projet
 
 ```
 app/src/main/
-├─ cpp/                    # grammars tree-sitter + JNI (libquarkdown-ts.so)
-├─ assets/
-│  ├─ queries/             # highlights.scm (block + inline)
-│  ├─ html-lib/            # katex, highlight.js… pour la preview
-│  └─ qd-docs/             # catalogue stdlib pour le LSP
+├─ cpp/                    # grammaires + runtime tree-sitter (submodules) + JNI
+├─ assets/                 # qd-docs (catalogue LSP), demo… (html-runtime/queries générés au build)
 └─ java/com/quarkdown/android/
    ├─ ui/editor/           # écrans Compose (éditeur, preview, réglages)
    ├─ highlight/           # coloration tree-sitter → AnnotatedString

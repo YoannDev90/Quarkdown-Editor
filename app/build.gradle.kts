@@ -103,8 +103,21 @@ val copyTreeSitterQueries by tasks.registering {
     }
 }
 
+// Le runtime HTML (thèmes, libs tierces, script) est un artefact de build du
+// module quarkdown-html du submodule quarkdown-src, pas un code à versionner ici.
+val syncHtmlRuntime by tasks.registering(Sync::class) {
+    group = "build"
+    description = "Copie le runtime HTML compilé de quarkdown-html dans les assets de l'app."
+
+    dependsOn(gradle.includedBuild("quarkdown-src").task(":quarkdown-html:bundleThirdParty"))
+
+    from(rootProject.file("quarkdown-src/quarkdown-html/build/install"))
+    into(layout.buildDirectory.dir("generated/assets/html-runtime"))
+}
+
 tasks.named("preBuild") {
     dependsOn(copyTreeSitterQueries)
+    dependsOn(syncHtmlRuntime)
 }
 
 dependencies {
