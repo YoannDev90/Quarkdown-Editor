@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import dev.quarkdown.editor.platform.SettingsStore
 import dev.quarkdown.editor.settings.AppSettings
 import dev.quarkdown.editor.settings.RecentDocument
 import kotlinx.coroutines.flow.Flow
@@ -20,7 +21,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 class SettingsRepository(
     private val dataStore: DataStore<Preferences>,
-) {
+) : SettingsStore {
     constructor(context: Context) : this(context.dataStore)
 
     companion object {
@@ -64,7 +65,7 @@ class SettingsRepository(
             }
     }
 
-    val settings: Flow<AppSettings> =
+    override val settings: Flow<AppSettings> =
         dataStore.data.map { prefs ->
             AppSettings(
                 editorFontSize = prefs[KEY_FONT_SIZE] ?: DEFAULT_FONT_SIZE,
@@ -109,7 +110,7 @@ class SettingsRepository(
     /** JSON du thème custom importé, ou null si aucun (ou purge). */
     val customTheme: Flow<String?> = settings.map { it.customThemeJson }
 
-    val recentDocuments: Flow<List<RecentDocument>> =
+    override val recentDocuments: Flow<List<RecentDocument>> =
         dataStore.data.map { prefs ->
             prefs[KEY_RECENT_DOCS]
                 ?.map { parseRecentDoc(it) }
@@ -117,31 +118,31 @@ class SettingsRepository(
                 ?: emptyList()
         }
 
-    suspend fun setEditorFontSize(size: Float) {
+    override suspend fun setEditorFontSize(size: Float) {
         dataStore.edit { it[KEY_FONT_SIZE] = size }
     }
 
-    suspend fun setPreviewDebounce(ms: Long) {
+    override suspend fun setPreviewDebounce(ms: Long) {
         dataStore.edit { it[KEY_PREVIEW_DEBOUNCE] = ms }
     }
 
-    suspend fun setUseDynamicColor(enabled: Boolean) {
+    override suspend fun setUseDynamicColor(enabled: Boolean) {
         dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled.toString() }
     }
 
-    suspend fun setWordWrap(enabled: Boolean) {
+    override suspend fun setWordWrap(enabled: Boolean) {
         dataStore.edit { it[KEY_WORD_WRAP] = enabled }
     }
 
-    suspend fun setAutoCloseBrackets(enabled: Boolean) {
+    override suspend fun setAutoCloseBrackets(enabled: Boolean) {
         dataStore.edit { it[KEY_AUTO_CLOSE] = enabled }
     }
 
-    suspend fun setAutoIndent(enabled: Boolean) {
+    override suspend fun setAutoIndent(enabled: Boolean) {
         dataStore.edit { it[KEY_AUTO_INDENT] = enabled }
     }
 
-    suspend fun setMinimap(enabled: Boolean) {
+    override suspend fun setMinimap(enabled: Boolean) {
         dataStore.edit { it[KEY_MINIMAP] = enabled }
     }
 
@@ -149,7 +150,7 @@ class SettingsRepository(
      * Bascule le preset de thème. Seul [THEME_PRESET_CUSTOM] est persisté :
      * [THEME_PRESET_DEFAULT] est la valeur absente, donc la purge de la clé.
      */
-    suspend fun setThemePreset(preset: String) {
+    override suspend fun setThemePreset(preset: String) {
         dataStore.edit { prefs ->
             if (preset == THEME_PRESET_CUSTOM) {
                 prefs[KEY_THEME_PRESET] = preset
@@ -160,7 +161,7 @@ class SettingsRepository(
     }
 
     /** Stocke le JSON du thème custom, ou le purge si [json] est null/blank. */
-    suspend fun setCustomTheme(json: String?) {
+    override suspend fun setCustomTheme(json: String?) {
         dataStore.edit { prefs ->
             if (json.isNullOrBlank()) {
                 prefs.remove(KEY_CUSTOM_THEME)
@@ -187,9 +188,9 @@ class SettingsRepository(
         setCustomTheme(snapshot.customThemeJson)
     }
 
-    suspend fun addRecentDocument(
+    override suspend fun addRecentDocument(
         name: String,
-        uri: String? = null,
+        uri: String?,
     ) {
         dataStore.edit { prefs ->
             val current = prefs[KEY_RECENT_DOCS]?.map { parseRecentDoc(it) }?.toMutableList() ?: mutableListOf()
@@ -211,7 +212,7 @@ class SettingsRepository(
         }
     }
 
-    suspend fun removeRecentDocument(id: String) {
+    override suspend fun removeRecentDocument(id: String) {
         dataStore.edit { prefs ->
             val current = prefs[KEY_RECENT_DOCS]?.map { parseRecentDoc(it) } ?: emptyList()
             val filtered = current.filter { it.id != id }
