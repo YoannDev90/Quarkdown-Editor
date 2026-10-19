@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -15,7 +16,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -25,8 +28,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.quarkdown.shared.platform.FileDocumentStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.io.File
 
 private const val PREVIEW_DEBOUNCE_MS = 400L
@@ -68,12 +73,58 @@ fun QuarkdownApp() {
     var previewUrl by remember { mutableStateOf<String?>(null) }
     var previewVersion by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf("Pret") }
+    var currentFile by remember { mutableStateOf<File?>(null) }
+
+    val scope = rememberCoroutineScope()
+    val store = remember { FileDocumentStore() }
 
     val compiler =
-        remember {
-            QdCompiler(workingDirectory = File(homeDir, ".quarkdown/documents"))
+        remember(currentFile) {
+            QdCompiler(workingDirectory = currentFile?.parentFile ?: File(homeDir, ".quarkdown/documents"))
         }
     val previewDir = remember { File(homeDir, ".quarkdown/preview") }
+
+    val openDocument: () -> Unit = {
+        scope.launch {
+            try {
+                val picked = chooseFile(ChooseMode.Open) ?: return@launch
+                val text = store.readText(picked.toURI().toString())
+                if (text == null) {
+                    status = "Lecture impossible : ${picked.name}"
+                } else {
+                    source = text
+                    currentFile = picked
+                    store.saveCurrent(picked.toURI().toString(), picked.name)
+                    status = "Ouvert : ${picked.name}"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                status = "Echec de l'ouverture : ${e.message ?: e::class.java.simpleName}"
+            }
+        }
+    }
+
+    val saveDocument: () -> Unit = {
+        scope.launch {
+            try {
+                val target =
+                    currentFile
+                        ?: chooseFile(ChooseMode.Save, suggestedName = "sans-titre.qd")
+                        ?: return@launch
+                store.writeText(target.toURI().toString(), source)
+                if (target != currentFile) {
+                    currentFile = target
+                    store.saveCurrent(target.toURI().toString(), target.name)
+                }
+                status = "Enregistre : ${target.name}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                status = "Echec de l'enregistrement : ${e.message ?: e::class.java.simpleName}"
+            }
+        }
+    }
 
     LaunchedEffect(source) {
         delay(PREVIEW_DEBOUNCE_MS)
@@ -95,11 +146,24 @@ fun QuarkdownApp() {
     Surface(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize().padding(12.dp)) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Document",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Document",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = currentFile?.name ?: "Sans titre",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        maxLines = 1,
+                    )
+                    TextButton(onClick = openDocument) { Text("Ouvrir") }
+                    TextButton(onClick = saveDocument) { Text("Enregistrer") }
+                }
                 TextField(
                     value = source,
                     onValueChange = { source = it },
