@@ -15,8 +15,8 @@ dependencyResolutionManagement {
 }
 
 // ---------------------------------------------------------------------------
-// Quarkdown en source (pas de jars pré-compilés).
-// Submodule git piné sur le merge de la PR ICU Android (iamgio/quarkdown#737).
+// Quarkdown as a source build (no pre-compiled jars).
+// Git submodule pinned on the merge of the ICU Android PR (iamgio/quarkdown#737).
 // ---------------------------------------------------------------------------
 val quarkdownDir = file("quarkdown-src")
 

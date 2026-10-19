@@ -1,7 +1,7 @@
 # Project tooling — `mise install` then `mise run build`.
-# Prérequis au-delà de mise : Android SDK (ANDROID_HOME) et les submodules git
-# (`mise run submodules`). Node sert au bundle du runtime HTML (npm/esbuild/sass)
-# déclenché par le build via :quarkdown-html:bundleThirdParty.
+# Prerequisites beyond mise: Android SDK (ANDROID_HOME) and git submodules
+# (`mise run submodules`). Node powers the HTML runtime bundle (npm/esbuild/sass)
+# triggered at build time via :quarkdown-html:bundleThirdParty.
 # Versions are pinned, not "latest": everyone (and CI) must get the exact same
 # formatter output, otherwise ktlint disagreements turn into commit noise.
 [tools]
