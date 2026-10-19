@@ -1,0 +1,6 @@
+# ktlint — configuration du projet.
+#
+# Les composables Compose suivent la convention PascalCase (Foo(), pas foo()) :
+# on exempte cette règle uniquement pour les fonctions annotées @Composable.
+[*.{kt,kts}]
+ktlint_function_naming_ignore_when_annotated_with = Composable

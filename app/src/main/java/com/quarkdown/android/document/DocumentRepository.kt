@@ -2,6 +2,7 @@ package com.quarkdown.android.document
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.datastore.core.DataStore
@@ -19,7 +20,8 @@ internal val Context.documentDataStore: DataStore<Preferences> by preferencesDat
 /**
  * Gère l'URI du document ouvert via SAF (Storage Access Framework).
  *
- * Stocke `currentUri` et `displayName` dans le DataStore dédié `document_prefs`.
+ * Stocke `currentUri` et `displayName` dans le DataStore dédié `document_prefs`,
+ * et l'arbre SAF persisté dans ses propres SharedPreferences (`document_tree_prefs`).
  * Fournit les opérations de lecture/écriture sur `content://` et `file://`,
  * ainsi que la gestion des permissions persistables.
  */
@@ -29,7 +31,39 @@ class DocumentRepository(
     companion object {
         private val KEY_CURRENT_URI = stringPreferencesKey("current_uri")
         private val KEY_DISPLAY_NAME = stringPreferencesKey("display_name")
+
+        /**
+         * SharedPreferences maison pour l'arbre SAF (« Dossier… » / « Parcourir… »).
+         * Volontairement distinct de [com.quarkdown.android.util.SettingsRepository]
+         * (fichier d'un autre agent) et du DataStore `document_prefs` : ce n'est
+         * pas un réglage, c'est une donnée d'ouverture.
+         */
+        private const val TREE_PREFS = "document_tree_prefs"
+        private const val KEY_TREE_URI = "tree_uri"
     }
+
+    private fun treePrefs(): SharedPreferences = context.getSharedPreferences(TREE_PREFS, Context.MODE_PRIVATE)
+
+    /** URI de l'arbre SAF mémorisée (null = aucun « Parcourir… » possible). */
+    fun persistedTreeUri(): String? = treePrefs().getString(KEY_TREE_URI, null)
+
+    /** Mémorise l'arbre SAF choisi (`null` l'efface). */
+    fun saveTreeUri(uri: String?) {
+        treePrefs().edit().putString(KEY_TREE_URI, uri).apply()
+    }
+
+    /**
+     * Vrai si un grant persisté de lecture existe encore pour [uriString]
+     * (dossier ou fichier). Sert à n'offrir « Parcourir… » que si l'accès
+     * à l'arbre mémorisé est toujours valide.
+     */
+    fun hasPersistedGrant(uriString: String): Boolean =
+        try {
+            val uri = Uri.parse(uriString)
+            context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+        } catch (_: Exception) {
+            false
+        }
 
     /** URI du document courant (null = mode fallback démo). */
     val uriFlow: Flow<String?> = context.documentDataStore.data.map { it[KEY_CURRENT_URI] }
@@ -56,6 +90,10 @@ class DocumentRepository(
     /**
      * Prend les permissions persistables (READ + WRITE) sur une URI `content://`.
      * Ignore les URIs `file://` (pas de permission SAF à prendre).
+     *
+     * Couvre aussi les **trees** : une URI issue de `OpenDocumentTree` est bien
+     * `content://`, le grant READ+WRITE y est pris (il couvre ensuite tous les
+     * documents enfants de l'arbre).
      */
     fun takePersistablePermission(uri: Uri) {
         if (uri.scheme != "content") return
