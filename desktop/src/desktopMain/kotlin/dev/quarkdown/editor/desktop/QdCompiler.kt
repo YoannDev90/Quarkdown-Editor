@@ -18,7 +18,10 @@ import com.quarkdown.installlayout.InstallLayoutDirectory
 import com.quarkdown.rendering.html.HtmlExportOptions
 import com.quarkdown.rendering.html.extension.html
 import com.quarkdown.stdlib.Stdlib
+import dev.quarkdown.editor.platform.AssetLoader
+import dev.quarkdown.editor.platform.BundleRuntimeInstaller
 import dev.quarkdown.editor.platform.DesktopAssetLoader
+import dev.quarkdown.editor.platform.RuntimeInstaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -48,9 +51,14 @@ class QdCompiler(
      * Dossier servant de base à la résolution des chemins relatifs (`.include`, images…).
      */
     private val workingDirectory: File,
-    /** Racine d'installation Quarkdown, déduite par défaut de l'emplacement du jar. */
-    private val installLibDir: File = File(DesktopAssetLoader().runtimeInstallDir, "lib"),
+    /** Ressources et racines d'installation, déduites de l'emplacement du jar par défaut. */
+    private val assetLoader: AssetLoader = DesktopAssetLoader(),
+    /** Garantit le bundle html au premier appel de compilation. */
+    private val installer: RuntimeInstaller = BundleRuntimeInstaller(assetLoader),
 ) {
+    /** Racine d'installation Quarkdown dérivée du loader, ex. `<build>/install/lib`. */
+    private val installLibDir = File(assetLoader.runtimeInstallDir, "lib")
+
     private val installLayout = InstallLayout(InstallLayoutDirectory(installLibDir.toFsEntry()))
 
     suspend fun compileToHtml(
@@ -59,7 +67,7 @@ class QdCompiler(
     ): File =
         withContext(Dispatchers.IO) {
             try {
-                ensureRuntimeReady()
+                installer.ensureInstalled()
                 currentCoroutineContext().ensureActive()
 
                 workingDirectory.mkdirs()
@@ -82,6 +90,8 @@ class QdCompiler(
                 throw e
             } catch (e: QdCompilationException) {
                 throw e
+            } catch (e: IllegalStateException) {
+                throw QdCompilationException(e.message ?: "Runtime HTML absent.", e)
             } catch (e: Throwable) {
                 throw QdCompilationException(describe(e), e)
             }
@@ -111,15 +121,6 @@ class QdCompiler(
             libraries = LibraryExporter.exportAll(Stdlib),
             renderer = renderer,
         )
-    }
-
-    private fun ensureRuntimeReady() {
-        if (!File(installLibDir, "html").isDirectory) {
-            throw QdCompilationException(
-                "Runtime HTML absent : $installLibDir/html. " +
-                    "Lance l'application via ./gradlew :desktop:run (tache syncHtmlRuntime).",
-            )
-        }
     }
 
     private fun describe(error: Throwable): String =
