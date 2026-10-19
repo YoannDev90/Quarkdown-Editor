@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.quarkdown.shared.platform.DocumentStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.io.File
@@ -24,10 +25,14 @@ internal val Context.documentDataStore: DataStore<Preferences> by preferencesDat
  * et l'arbre SAF persisté dans ses propres SharedPreferences (`document_tree_prefs`).
  * Fournit les opérations de lecture/écriture sur `content://` et `file://`,
  * ainsi que la gestion des permissions persistables.
+ *
+ * Implémente le contrat partagé [DocumentStore] : les méthodes string de
+ * l'interface déléguent aux équivalents `Uri` ci-dessous, sans changer le
+ * comportement Android.
  */
 class DocumentRepository(
     private val context: Context,
-) {
+) : DocumentStore {
     companion object {
         private val KEY_CURRENT_URI = stringPreferencesKey("current_uri")
         private val KEY_DISPLAY_NAME = stringPreferencesKey("display_name")
@@ -166,4 +171,25 @@ class DocumentRepository(
             true
         }
     }
+
+    // --- Contrat DocumentStore (URIs en chaînes) : simple délégation aux méthodes Uri. ---
+
+    override suspend fun readText(uri: String): String? = readText(Uri.parse(uri))
+
+    override suspend fun writeText(
+        uri: String,
+        content: String,
+    ) = writeText(Uri.parse(uri), content)
+
+    override fun displayName(uri: String): String? = queryDisplayName(Uri.parse(uri))
+
+    override fun isWritable(uri: String): Boolean = isWritable(Uri.parse(uri))
+
+    override val currentUri: Flow<String?>
+        get() = uriFlow
+
+    override suspend fun saveCurrent(
+        uri: String?,
+        name: String?,
+    ) = saveUri(uri, name)
 }
