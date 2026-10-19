@@ -46,7 +46,7 @@ kotlin {
 
                 // JavaFX WebView : rendu du HTML compile dans l'apercu.
                 val javafxVersion = libs.versions.javafx.get()
-                for (module in listOf("base", "graphics", "controls", "media", "sw", "web")) {
+                for (module in listOf("base", "graphics", "controls", "media", "swing", "web")) {
                     implementation("org.openjfx:javafx-$module:$javafxVersion:$javafxClassifier")
                 }
 
