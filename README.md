@@ -40,19 +40,22 @@ stdlib function catalog bundled in the build-generated
 
 Prerequisites (managed by [`mise`](https://mise.jdx.dev/) where possible):
 
-- **mise**: `mise install` sets up JDK 21, Node 22, ktlint, pre-commit.
-- **Android SDK** (`ANDROID_HOME`): platforms 35/37, build-tools, NDK 27.
+- **mise**: `mise install` sets up JDK 21, Node 22, Android SDK 23
+  (`ANDROID_HOME`, `adb`… on PATH), ktlint, pre-commit — and installs the
+  git hooks automatically.
 - **Git submodules**: `mise run submodules` (quarkdown, tree-sitter grammars, android-tools).
 
 ```bash
 mise install && mise run submodules
-export ANDROID_HOME=$HOME/.local/share/mise/installs/android-sdk/23.0
 
 ./gradlew :app:assembleDebug
-# or: mise run debug
+# or: mise run debug-android
 ```
 
 The APK lands in `app/build/outputs/apk/debug/`.
+
+Desktop: `mise run run-desktop` (Compose Desktop, needs a display) or
+`mise run build-desktop`.
 
 Node/npm is required by the build: it powers the HTML runtime bundle
 (`:quarkdown-html:bundleThirdParty` — esbuild, sass, third-party lib copies).

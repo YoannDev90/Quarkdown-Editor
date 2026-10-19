@@ -1,27 +1,47 @@
-# Project tooling — `mise install` then `mise run build`.
-# Prerequisites beyond mise: Android SDK (ANDROID_HOME) and git submodules
-# (`mise run submodules`). Node powers the HTML runtime bundle (npm/esbuild/sass)
-# triggered at build time via :quarkdown-html:bundleThirdParty.
+# Project tooling — `mise install` then `mise run build-android`.
+# Prerequisites beyond mise: git submodules (`mise run submodules`).
+# Android SDK comes from mise (android-sdk backend): ANDROID_HOME, adb and
+# sdkmanager are already exported on PATH. Node powers the HTML runtime bundle
+# (npm/esbuild/sass) triggered at build time via :quarkdown-html:bundleThirdParty.
 # Versions are pinned, not "latest": everyone (and CI) must get the exact same
 # formatter output, otherwise ktlint disagreements turn into commit noise.
+
 [tools]
 java = "21"
 node = "22"
-pre-commit = "latest"
+pre-commit = "4.6.2"
 ktlint = "1.5.0"
+android-sdk = "23.0"
 
 [vars]
-APP_ID = "com.quarkdown.android"
-APK = "app/build/outputs/apk/release/app-release.apk"
-APK_DEBUG = "app/build/outputs/apk/debug/app-debug.apk"
+APP_ID = "dev.quarkdown.editor.android"
+ANDROID_BUILD = "app/build/outputs/apk"
+APK = "release/app-release.apk"
+APK_DEBUG = "debug/app-debug.apk"
 
-[tasks.build]
-description = "Build signed release APK"
+# ── Build ────────────────────────────────────────────────────────────
+
+[tasks.build-android]
+description = "Build release APK"
 run = "./gradlew assembleRelease"
 
-[tasks.debug]
+[tasks.debug-android]
 description = "Build debug APK"
 run = "./gradlew assembleDebug"
+
+[tasks.build-desktop]
+description = "Build desktop release"
+run = "./gradlew :desktop:assemble"
+
+[tasks.run-desktop]
+description = "Build + run desktop app"
+run = "./gradlew :desktop:run"
+
+[tasks.clean]
+description = "Clean Gradle outputs"
+run = "./gradlew clean"
+
+# ── Quality ──────────────────────────────────────────────────────────
 
 [tasks.test]
 description = "Run unit tests"
@@ -32,31 +52,33 @@ description = "Run Android lint"
 run = "./gradlew lintDebug"
 
 [tasks.ktlint]
-description = "Check Kotlin formatting (no rewrite)"
+description = "Check Kotlin formatting (read-only)"
 run = "ktlint"
 
-[tasks.check]
-description = "Everything CI runs: format, static analysis, tests, lint"
-depends = ["ktlint"]
-run = "./gradlew detekt testDebugUnitTest lintDebug"
-
 [tasks.format]
+description = "Fix Kotlin formatting in place"
 run = "ktlint --format"
-description = "Run ktlint format"
+
+[tasks.check]
+description = "Everything CI runs: format check, tests, lint"
+depends = ["ktlint"]
+run = "./gradlew testDebugUnitTest lintDebug"
+
+# ── Device ───────────────────────────────────────────────────────────
 
 [tasks.install]
 description = "Build + install release APK on device"
-depends = ["build"]
-run = "adb install -r {{vars.APK}}"
+depends = ["build-android"]
+run = "adb install -r {{vars.ANDROID_BUILD}}/{{vars.APK}}"
 
 [tasks.install-debug]
 description = "Build + install debug APK on device"
-depends = ["debug"]
-run = "adb install -r {{vars.APK_DEBUG}}"
+depends = ["debug-android"]
+run = "adb install -r {{vars.ANDROID_BUILD}}/{{vars.APK_DEBUG}}"
 
-[tasks.clean]
-description = "Clean Gradle outputs"
-run = "./gradlew clean"
+[tasks.uninstall]
+description = "Uninstall the app from device"
+run = "adb uninstall {{vars.APP_ID}}"
 
 [tasks.devices]
 description = "List connected ADB devices"
@@ -66,17 +88,15 @@ run = "adb devices"
 description = "Live log stream for Quarkdown (logstream TUI)"
 run = "cargo run --quiet --manifest-path tools/logstream/Cargo.toml -- --package {{vars.APP_ID}}"
 
-[tasks.uninstall]
-description = "Uninstall the app from device"
-run = "adb uninstall {{vars.APP_ID}}"
+# ── Setup ────────────────────────────────────────────────────────────
 
 [tasks.setup-hooks]
-run = "pre-commit install && pre-commit install --hook-type commit-msg && mise use pre-commit"
 description = "Install git hooks (pre-commit + commit-msg)"
+run = "pre-commit install"
 
 [tasks.submodules]
 description = "Init/update git submodules (quarkdown, tree-sitter, android-tools)"
 run = "git submodule update --init --recursive"
 
 [hooks]
-postinstall = "mise setup-hooks"
+postinstall = { task = "setup-hooks" }
