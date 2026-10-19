@@ -1,4 +1,5 @@
 [submodule "quarkdown-src"]
+	path = quarkdown-src
 	url = https://github.com/iamgio/quarkdown
 [submodule "app/src/main/cpp/grammars/tree-sitter-quarkdown"]
 	path = app/src/main/cpp/grammars/tree-sitter-quarkdown

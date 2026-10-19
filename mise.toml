@@ -1,12 +1,12 @@
 # Project tooling — `mise install` then `mise run build`.
-# Only git hooks and the formatter live here; the build itself needs a JDK 21
-# and an Android SDK (ANDROID_HOME), see README.md.
+# Prérequis au-delà de mise : Android SDK (ANDROID_HOME) et les submodules git
+# (`mise run submodules`). Node sert au bundle du runtime HTML (npm/esbuild/sass)
+# déclenché par le build via :quarkdown-html:bundleThirdParty.
 # Versions are pinned, not "latest": everyone (and CI) must get the exact same
 # formatter output, otherwise ktlint disagreements turn into commit noise.
 [tools]
-# Pin JDK 21 ici : le java global (27) déclenche un daemon Gradle jetable,
-# une recompilation complète et le warning Kotlin « fallback JVM_25 ».
 java = "21"
+node = "22"
 pre-commit = "latest"
 ktlint = "1.5.0"
 
@@ -73,6 +73,10 @@ run = "adb uninstall {{vars.APP_ID}}"
 [tasks.setup-hooks]
 run = "pre-commit install && pre-commit install --hook-type commit-msg && mise use pre-commit"
 description = "Install git hooks (pre-commit + commit-msg)"
+
+[tasks.submodules]
+description = "Init/update git submodules (quarkdown, tree-sitter, android-tools)"
+run = "git submodule update --init --recursive"
 
 [hooks]
 postinstall = "mise setup-hooks"
