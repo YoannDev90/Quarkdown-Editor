@@ -3,6 +3,7 @@ package com.quarkdown.android.document
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /**
@@ -34,6 +35,15 @@ object DocumentIntentBus {
         )
 
     val sharedText: SharedFlow<String> = _sharedText.asSharedFlow()
+
+    /**
+     * Nombre d'abonnés actifs à [intents] et [sharedText]. Sert aux tests à
+     * synchroniser : ils attendent l'abonnement du ViewModel avant d'émettre,
+     * sinon `reset()` d'un collecteur précédent vide le replay avant l'abonné.
+     */
+    val intentSubscriptionCount: StateFlow<Int> = _intents.subscriptionCount
+
+    val sharedTextSubscriptionCount: StateFlow<Int> = _sharedText.subscriptionCount
 
     fun offer(uri: String) {
         _intents.tryEmit(uri)

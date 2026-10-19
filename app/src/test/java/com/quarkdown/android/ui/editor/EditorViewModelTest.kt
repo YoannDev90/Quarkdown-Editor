@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
@@ -53,9 +54,26 @@ class EditorViewModelTest {
 
     @Before
     fun setUp() {
+        drainLeftoverDataStoreWrites()
         // Vider le DataStore partagé pour isoler les tests SAF.
         kotlinx.coroutines.runBlocking {
-            application.documentDataStore.edit { it.clear() }
+            withTimeoutOrNull(DATASTORE_CLEAR_TIMEOUT_MS) {
+                application.documentDataStore.edit { it.clear() }
+            }
+        }
+    }
+
+    /**
+     * Un `edit` DataStore laissé par le test précédent peut encore détenir son
+     * mutex : sa reprise (fin d'IO réel) est une continuation sur le scheduler
+     * Main, qu'aucun `runBlocking` ne débloque — sans cet échange, le `edit` de
+     * [setUp] attend jusqu'au kill 60 s de la règle Timeout (§6 bis).
+     */
+    private fun drainLeftoverDataStoreWrites() {
+        repeat(3) {
+            scheduler.advanceUntilIdle()
+            Thread.sleep(100)
+            scheduler.advanceUntilIdle()
         }
     }
 
@@ -74,6 +92,9 @@ class EditorViewModelTest {
     companion object {
         private val scheduler = TestCoroutineScheduler()
         private val dispatcher = StandardTestDispatcher(scheduler)
+
+        /** Garde-fou : ne jamais bloquer 60 s si un mutex DataStore est orphelin. */
+        private const val DATASTORE_CLEAR_TIMEOUT_MS = 10_000L
 
         // setMain/resetMain UNE fois par classe : un set/reset par test racait
         // avec les VMs léchées qui reprennent encore sur Dispatchers.Main.
@@ -291,13 +312,14 @@ class EditorViewModelTest {
         }
 
     @Test
-    fun `onSharedTextReceived - injecte le texte et marque non sauvegarde`() =
+    fun `onSharedTextReceived - ouvre un onglet brouillon sans toucher au demo`() =
         runTest(dispatcher) {
             val viewModel = EditorViewModel(application)
             waitFor {
                 viewModel.value.value.text
                     .isNotEmpty()
             }
+            val demoBefore = viewModel.documentFile.readText()
 
             viewModel.onSharedTextReceived("Texte partagé")
 
@@ -305,9 +327,12 @@ class EditorViewModelTest {
             waitFor { viewModel.value.value.text == "Texte partagé" }
             assertEquals("Texte partagé", viewModel.value.value.text)
             assertFalse(viewModel.isSaved.value)
-            // En mode démo, l'autosave débouncée écrira sur disque.
+            waitFor { viewModel.tabs.value.size == 2 }
+            assertNull(viewModel.currentUri.value)
+            // Point de sauvegarde virtuel en mémoire : pas d'écriture disque (plan 6 §2).
             waitFor { viewModel.isSaved.value }
-            waitFor { viewModel.documentFile.readText() == "Texte partagé" }
+            assertEquals("Texte partagé", viewModel.savedText.value)
+            assertEquals(demoBefore, viewModel.documentFile.readText())
         }
 
     // ── §6 : tests manquants ────────────────────────────────────────────────
@@ -318,11 +343,15 @@ class EditorViewModelTest {
             val external = File(application.cacheDir, "bus.qd")
             external.writeText("# Via bus")
 
+            // Attendre l'abonnement AVANT d'émettre : un collecteur laissé par
+            // un test précédent appellerait reset() et viderait le replay.
+            val subscriptions = DocumentIntentBus.intentSubscriptionCount.value
             val viewModel = EditorViewModel(application)
             waitFor {
                 viewModel.value.value.text
                     .isNotEmpty()
             }
+            waitFor { DocumentIntentBus.intentSubscriptionCount.value > subscriptions }
 
             DocumentIntentBus.offer(Uri.fromFile(external).toString())
 
@@ -333,11 +362,13 @@ class EditorViewModelTest {
     @Test
     fun `DocumentIntentBus - offerSharedText injecte dans l editeur`() =
         runTest(dispatcher) {
+            val subscriptions = DocumentIntentBus.sharedTextSubscriptionCount.value
             val viewModel = EditorViewModel(application)
             waitFor {
                 viewModel.value.value.text
                     .isNotEmpty()
             }
+            waitFor { DocumentIntentBus.sharedTextSubscriptionCount.value > subscriptions }
 
             DocumentIntentBus.offerSharedText("Texte via bus")
 
@@ -391,7 +422,7 @@ class EditorViewModelTest {
         }
 
     @Test
-    fun `pendingUri - URI differente avec mods non sauvegarde met en attente`() =
+    fun `openFromUri - URI differente cree un onglet et preserve le buffer dirty`() =
         runTest(dispatcher) {
             val fileA = File(application.cacheDir, "a.qd")
             fileA.writeText("A")
@@ -411,18 +442,17 @@ class EditorViewModelTest {
             viewModel.onTextChange("A modifié")
             assertFalse(viewModel.isSaved.value)
 
-            // Ouvrir une URI différente : doit mettre en attente, pas écraser.
+            // Ouvrir une URI différente : nouvel onglet, plus aucun dialogue,
+            // le buffer de l'onglet A est préservé et flushé sur son fichier.
             viewModel.openFromUri(Uri.fromFile(fileB))
+            waitFor { viewModel.value.value.text == "B" }
+            assertEquals(3, viewModel.tabs.value.size)
+            waitFor { fileA.readText() == "A modifié" }
 
-            // Le contenu n'a PAS changé.
-            assertEquals("A modifié", viewModel.value.value.text)
-            // Mais pendingUri est renseigné.
-            assertEquals(Uri.fromFile(fileB).toString(), viewModel.pendingUri.value)
-
-            // Annuler : le contenu est préservé.
-            viewModel.cancelPendingOpen()
-            assertEquals(null, viewModel.pendingUri.value)
-            assertEquals("A modifié", viewModel.value.value.text)
+            val tabA = viewModel.tabs.value.first { it.uri == Uri.fromFile(fileA).toString() }
+            viewModel.switchTab(tabA.id)
+            waitFor { viewModel.value.value.text == "A modifié" }
+            assertEquals(tabA.id, viewModel.activeTabId.value)
         }
 
     @Test
@@ -447,7 +477,7 @@ class EditorViewModelTest {
         }
 
     @Test
-    fun `openFromUri - buffer dirty en mode fallback met en attente`() =
+    fun `openFromUri - brouillon fallback reste dans son onglet separe`() =
         runTest(dispatcher) {
             val viewModel = EditorViewModel(application)
             waitFor {
@@ -463,38 +493,116 @@ class EditorViewModelTest {
             target.writeText("cible")
             viewModel.openFromUri(Uri.fromFile(target))
 
-            // Le buffer n'est pas écrasé : l'ouverture attend une confirmation.
-            assertEquals("brouillon", viewModel.value.value.text)
-            assertEquals(Uri.fromFile(target).toString(), viewModel.pendingUri.value)
+            // L'ouverture crée un onglet : le brouillon n'est pas écrasé, le
+            // flush de bascule l'a écrit sur le démo (dont il est propriétaire).
+            waitFor { viewModel.value.value.text == "cible" }
+            assertEquals(2, viewModel.tabs.value.size)
+            waitFor { viewModel.documentFile.readText() == "brouillon" }
+
+            val draft = viewModel.tabs.value.first { it.uri == null }
+            viewModel.switchTab(draft.id)
+            waitFor { viewModel.value.value.text == "brouillon" }
+            assertTrue(viewModel.isSaved.value)
         }
 
     @Test
-    fun `confirmPendingOpen - charge l URI en attente apres confirmation`() =
+    fun `regrant - grant révoqué bascule en brouillon puis reécrit après redonner`() =
         runTest(dispatcher) {
-            val fileA = File(application.cacheDir, "confirm-a.qd")
-            fileA.writeText("A")
-            val fileB = File(application.cacheDir, "confirm-b.qd")
-            fileB.writeText("B")
-
             val viewModel = EditorViewModel(application)
             waitFor {
                 viewModel.value.value.text
                     .isNotEmpty()
             }
 
-            viewModel.openFromUri(Uri.fromFile(fileA))
-            waitFor { viewModel.value.value.text == "A" && viewModel.isSaved.value }
+            val uri = Uri.parse("content://com.quarkdown.test/regrant.qd")
+            val writes = mutableListOf<String>()
+            armRegrant(viewModel, uri, writes)
+            assertEquals("pré-adoption", writes.first())
 
-            viewModel.onTextChange("A modifié")
-            viewModel.openFromUri(Uri.fromFile(fileB))
-            assertEquals(Uri.fromFile(fileB).toString(), viewModel.pendingUri.value)
+            // Grant tombé pendant une écriture → demande de re-grant + brouillon.
+            waitFor { viewModel.regrantRequest.value != null }
+            assertEquals(uri.toString(), viewModel.regrantRequest.value)
+            waitFor { viewModel.lastError.value != null }
+            assertTrue(viewModel.lastError.value!!.contains("Accès perdu"))
+            waitFor { viewModel.currentUri.value == null }
+            assertFalse(viewModel.isReadOnly.value)
+            waitFor { viewModel.isSaved.value }
+            assertEquals("brouillon révoqué", viewModel.value.value.text)
+            waitFor { viewModel.documentFile.readText() == "brouillon révoqué" }
 
-            viewModel.confirmPendingOpen()
+            // Redonner le même accès : l'URI redevient la cible, buffer réécrit.
+            viewModel.onRegrantPicked(uri)
+            waitFor { viewModel.currentUri.value == uri.toString() }
+            waitFor { viewModel.regrantRequest.value == null }
+            waitFor { viewModel.isSaved.value }
+            assertEquals("brouillon révoqué", writes.last())
+            assertEquals("brouillon révoqué", viewModel.value.value.text)
+        }
 
-            waitFor { viewModel.value.value.text == "B" }
-            assertEquals("B", viewModel.value.value.text)
-            assertNull(viewModel.pendingUri.value)
-            assertEquals(Uri.fromFile(fileB).toString(), viewModel.currentUri.value)
+    @Test
+    fun `regrant - URI differente de celle perdue consomme la demande seule`() =
+        runTest(dispatcher) {
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            val uri = Uri.parse("content://com.quarkdown.test/regrant-other.qd")
+            armRegrant(viewModel, uri, writes = mutableListOf())
+            waitFor { viewModel.regrantRequest.value != null }
+
+            viewModel.onRegrantPicked(Uri.parse("content://com.quarkdown.test/autre.qd"))
+
+            scheduler.advanceTimeBy(100)
+            scheduler.runCurrent()
+            assertNull(viewModel.regrantRequest.value)
+            // Le brouillon local reste la cible : pas d'adoption sauvage.
+            assertNull(viewModel.currentUri.value)
+            assertEquals("brouillon révoqué", viewModel.value.value.text)
+        }
+
+    /**
+     * Adopte [uri] puis fait tomber son grant : la première écriture passe,
+     * l'écriture suivante lève [SecurityException] (grant révoqué). Chaque
+     * contenu réellement écrit est ajouté à [writes].
+     */
+    private fun armRegrant(
+        viewModel: EditorViewModel,
+        uri: Uri,
+        writes: MutableList<String>,
+    ) {
+        var opens = 0
+        shadowOf(application.contentResolver).registerOutputStreamSupplier(uri) {
+            when (opens++) {
+                0 -> capturingStream(writes)
+                1 -> throw SecurityException("grant révoqué")
+                else -> capturingStream(writes)
+            }
+        }
+        viewModel.onTextChange("pré-adoption")
+        viewModel.saveToNewUri(uri)
+        waitFor { viewModel.currentUri.value == uri.toString() && viewModel.isSaved.value }
+        viewModel.onTextChange("brouillon révoqué")
+        viewModel.saveToUri()
+    }
+
+    /** Flux mémoire qui publie sa chaîne UTF-8 à la fermeture. */
+    private fun capturingStream(writes: MutableList<String>) =
+        object : java.io.OutputStream() {
+            private val buffer = ByteArrayOutputStream()
+
+            override fun write(b: Int) = buffer.write(b)
+
+            override fun write(
+                b: ByteArray,
+                off: Int,
+                len: Int,
+            ) = buffer.write(b, off, len)
+
+            override fun close() {
+                writes += buffer.toString("UTF-8")
+            }
         }
 
     @Test
@@ -514,7 +622,11 @@ class EditorViewModelTest {
 
                     override fun write(b: Int) = buffer.write(b)
 
-                    override fun write(b: ByteArray, off: Int, len: Int) = buffer.write(b, off, len)
+                    override fun write(
+                        b: ByteArray,
+                        off: Int,
+                        len: Int,
+                    ) = buffer.write(b, off, len)
 
                     override fun close() {
                         writes += buffer.toString("UTF-8")
@@ -554,6 +666,7 @@ class EditorViewModelTest {
             viewModel.saveToNewUri(uri)
 
             val displayNameKey = stringPreferencesKey("display_name")
+
             fun persistedName(): String? =
                 kotlinx.coroutines.runBlocking {
                     application.documentDataStore.data.first()[displayNameKey]
@@ -611,13 +724,20 @@ class EditorViewModelTest {
                     .isNotEmpty()
             }
 
-            // URI courante sur content:// sans flux : writeText lève, le VM
-            // doit abandonner l'URI, conserver le buffer en local ET signaler
-            // (auparavant la bascule était silencieuse).
-            com.quarkdown.android.document.DocumentRepository(application)
-                .saveUri("content://auth/failing-save-to.qd", null)
-            waitFor { viewModel.currentUri.value != null }
+            // Adopter une URI valide, puis faire disparaître son flux : la
+            // prochaine écriture lève IOException, le VM abandonne l'URI ET
+            // signale (le brouillon reste conservé sur l'appareil).
+            val uri = Uri.parse("content://com.quarkdown.test/failing-save-to.qd")
+            shadowOf(application.contentResolver).registerOutputStreamSupplier(uri) {
+                ByteArrayOutputStream()
+            }
+            viewModel.onTextChange("pré-adoption")
+            viewModel.saveToNewUri(uri)
+            waitFor { viewModel.currentUri.value == uri.toString() && viewModel.isSaved.value }
 
+            shadowOf(application.contentResolver).registerOutputStreamSupplier(uri) {
+                throw java.io.IOException("flux perdu")
+            }
             viewModel.onTextChange("à sauver")
             viewModel.saveToUri()
 
@@ -628,6 +748,7 @@ class EditorViewModelTest {
             assertFalse(viewModel.isReadOnly.value)
             waitFor { viewModel.isSaved.value }
             assertEquals("à sauver", viewModel.value.value.text)
+            waitFor { viewModel.documentFile.readText() == "à sauver" }
         }
 
     @Test
@@ -648,5 +769,58 @@ class EditorViewModelTest {
             viewModel.saveToNewUri(uri)
             waitFor { viewModel.currentUri.value == uri.toString() }
             assertFalse(viewModel.isReadOnly.value)
+        }
+
+    // ── .editorconfig appliqué au point unique saveCurrent (plan 6 §5) ──────
+
+    @Test
+    fun `editorconfig - trim et ligne finale appliqués à l'écriture SAF`() =
+        runTest(dispatcher) {
+            val directory = File(application.cacheDir, "editorconfig-uri").apply { mkdirs() }
+            val note = File(directory, "note.qd")
+            note.writeText("contenu")
+            File(directory, ".editorconfig")
+                .writeText("[*]\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n")
+
+            val viewModel = EditorViewModel(application)
+            waitFor {
+                viewModel.value.value.text
+                    .isNotEmpty()
+            }
+
+            viewModel.openFromUri(Uri.fromFile(note))
+            waitFor { viewModel.value.value.text == "contenu" && viewModel.isSaved.value }
+            waitFor { viewModel.editorConfig.value.trimTrailing }
+
+            viewModel.onTextChange("ligne   \nfin")
+
+            waitFor(timeoutMs = 15_000) { note.readText() == "ligne\nfin\n" }
+            assertEquals("ligne\nfin\n", note.readText())
+            // Le buffer affiché n'est pas normalisé, seule l'écriture l'est.
+            assertEquals("ligne   \nfin", viewModel.value.value.text)
+        }
+
+    @Test
+    fun `editorconfig - trim appliqué aussi à l'écriture du fichier démo`() =
+        runTest(dispatcher) {
+            val documents = File(application.filesDir, "documents").apply { mkdirs() }
+            val configFile = File(documents, ".editorconfig")
+            configFile.writeText("[*]\ntrim_trailing_whitespace = true\ninsert_final_newline = true\n")
+            try {
+                val viewModel = EditorViewModel(application)
+                waitFor {
+                    viewModel.value.value.text
+                        .isNotEmpty() &&
+                        viewModel.isSaved.value
+                }
+                waitFor { viewModel.editorConfig.value.trimTrailing }
+
+                viewModel.onTextChange("brouillon   \nfin")
+
+                waitFor(timeoutMs = 15_000) { viewModel.documentFile.readText() == "brouillon\nfin\n" }
+                assertEquals("brouillon   \nfin", viewModel.value.value.text)
+            } finally {
+                configFile.delete()
+            }
         }
 }
