@@ -104,7 +104,7 @@ Merci aux projets open source dont le code ou le travail rend tout ceci possible
 | [iamgio/quarkdown](https://github.com/iamgio/quarkdown) | Compilateur Quarkdown embarqué (GPL-3.0, licence imposée) |
 | [kinten108101/tree-sitter-quarkdown](https://github.com/kinten108101/tree-sitter-quarkdown) | Grammaires tree-sitter block + inline, requêtes highlights |
 | [tree-sitter/tree-sitter](https://github.com/tree-sitter/tree-sitter) | Runtime tree-sitter (parser C, API) |
-| [tree-sitter/ktreesitter](https://github.com/tree-sitter/ktreesitter) | Bindings Kotlin/Android (`ktreesitter-android`) |
+| [tree-sitter/kotlin-tree-sitter](https://github.com/tree-sitter/kotlin-tree-sitter) | Bindings Kotlin/Android (`ktreesitter-android`) |
 | [QuentinWidlocher/zed-quarkdown](https://github.com/QuentinWidlocher/zed-quarkdown) | Requêtes de coloration adaptées pour Compose |
 | [MDeiml/tree-sitter-markdown](https://github.com/MDeiml/tree-sitter-markdown) | Captures d'origine des requêtes (via Helix) |
 | [helix-editor/helix](https://github.com/helix-editor/helix) | Captures `@markup.*` d'origine |
