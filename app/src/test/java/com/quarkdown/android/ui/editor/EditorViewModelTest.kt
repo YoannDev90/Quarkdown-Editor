@@ -55,6 +55,11 @@ class EditorViewModelTest {
     @Before
     fun setUp() {
         drainLeftoverDataStoreWrites()
+        // Vider le replay du bus : le test précédent a pu émettre une intention
+        // dont le reset() du collecteur (appelé après traitement) n'a pas tourné
+        // avant la fin du test. Le replay=1 ferait alors ouvrir ce fichier par
+        // le ViewModel du test suivant.
+        DocumentIntentBus.reset()
         // Vider le DataStore partagé pour isoler les tests SAF.
         kotlinx.coroutines.runBlocking {
             withTimeoutOrNull(DATASTORE_CLEAR_TIMEOUT_MS) {
