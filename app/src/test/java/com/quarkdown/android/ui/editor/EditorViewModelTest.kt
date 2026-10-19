@@ -5,6 +5,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.quarkdown.android.QuarkdownTest
 import com.quarkdown.android.document.DocumentIntentBus
 import com.quarkdown.android.document.documentDataStore
 import kotlinx.coroutines.Dispatchers
@@ -26,9 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.BeforeClass
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.Timeout
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -43,36 +42,72 @@ import java.io.File
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-class EditorViewModelTest {
-    /** Timeout 60 s par test : isole le test qui pend (§6 bis). */
-    @Rule
-    @JvmField
-    val globalTimeout: Timeout = Timeout.seconds(60)
-
+class EditorViewModelTest : QuarkdownTest() {
     private val application
         get() = RuntimeEnvironment.getApplication()
 
     @Before
     fun setUp() {
-        drainLeftoverDataStoreWrites()
-        // Vider le replay du bus : le test précédent a pu émettre une intention
-        // dont le reset() du collecteur (appelé après traitement) n'a pas tourné
-        // avant la fin du test. Le replay=1 ferait alors ouvrir ce fichier par
-        // le ViewModel du test suivant.
+        // Vider le replay du bus avant toute avance du scheduler : le drain
+        // ci-dessous le ferait sinon consommer par un VM fuité, qui ré-émettrait
+        // ou ré-appliquerait l'intention restante sur le test suivant.
         DocumentIntentBus.reset()
-        // Vider le DataStore partagé pour isoler les tests SAF.
-        kotlinx.coroutines.runBlocking {
-            withTimeoutOrNull(DATASTORE_CLEAR_TIMEOUT_MS) {
-                application.documentDataStore.edit { it.clear() }
-            }
+        // Le DataStore est partagé par la classe : un edit laissé par le test
+        // précédent peut encore détenir son mutex, auquel cas ce clear est
+        // abandonné silencieusement (withTimeoutOrNull) et l'URI de son onglet
+        // serait restaurée au démarrage du VM suivant (loadInitialTab). On
+        // draine puis on vide, en boucle bornée, jusqu'à état réellement vide.
+        repeat(DATASTORE_CLEAR_ATTEMPTS) {
+            drainLeftoverDataStoreWrites()
+            if (clearDataStore()) return
         }
+        fail("Le DataStore n'a pas pu être vidé après $DATASTORE_CLEAR_ATTEMPTS tentatives")
+    }
+
+    /**
+     * Vide le DataStore partagé sans verrouiller la reprise des `edit` orphelins.
+     *
+     * Un edit laissé par le test précédent a pour continuation le scheduler
+     * Main : l'attendre avec `runBlocking` sur ce thread le verrouille jusqu'au
+     * timeout — c'est les 10 s perdus par test. Le clear part donc sur un
+     * thread séparé pendant que ce thread continue d'avancer le scheduler, ce
+     * qui rend la main à l'orphelin et libère son mutex.
+     *
+     * @return vrai si le DataStore est réellement vide à la sortie
+     */
+    private fun clearDataStore(): Boolean {
+        var emptied = false
+        val worker =
+            Thread(
+                {
+                    kotlinx.coroutines.runBlocking {
+                        withTimeoutOrNull(DATASTORE_CLEAR_TIMEOUT_MS) {
+                            application.documentDataStore.edit { it.clear() }
+                            emptied =
+                                application.documentDataStore.data
+                                    .first()
+                                    .asMap()
+                                    .isEmpty()
+                        }
+                    }
+                },
+                "clear-documentDataStore",
+            ).apply { isDaemon = true }
+        worker.start()
+        val deadline = System.currentTimeMillis() + DATASTORE_CLEAR_TIMEOUT_MS
+        while (worker.isAlive && System.currentTimeMillis() < deadline) {
+            scheduler.advanceUntilIdle()
+            Thread.sleep(10)
+        }
+        worker.join(1_000L)
+        return emptied
     }
 
     /**
      * Un `edit` DataStore laissé par le test précédent peut encore détenir son
      * mutex : sa reprise (fin d'IO réel) est une continuation sur le scheduler
      * Main, qu'aucun `runBlocking` ne débloque — sans cet échange, le `edit` de
-     * [setUp] attend jusqu'au kill 60 s de la règle Timeout (§6 bis).
+     * [setUp] attend jusqu'au kill 30 s de la règle QuarkdownTest (§6 bis).
      */
     private fun drainLeftoverDataStoreWrites() {
         repeat(3) {
@@ -98,8 +133,11 @@ class EditorViewModelTest {
         private val scheduler = TestCoroutineScheduler()
         private val dispatcher = StandardTestDispatcher(scheduler)
 
-        /** Garde-fou : ne jamais bloquer 60 s si un mutex DataStore est orphelin. */
-        private const val DATASTORE_CLEAR_TIMEOUT_MS = 10_000L
+        /** Garde-fou : ne jamais bloquer 5 s si un mutex DataStore est orphelin. */
+        private const val DATASTORE_CLEAR_TIMEOUT_MS = 5_000L
+
+        /** Tentatives drain+clear : un clear peut être abandonné par le timeout. */
+        private const val DATASTORE_CLEAR_ATTEMPTS = 3
 
         // setMain/resetMain UNE fois par classe : un set/reset par test racait
         // avec les VMs léchées qui reprennent encore sur Dispatchers.Main.

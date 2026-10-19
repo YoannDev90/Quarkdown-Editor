@@ -5,9 +5,9 @@ import android.net.Uri
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.datastore.preferences.core.edit
+import com.quarkdown.android.QuarkdownTest
 import com.quarkdown.android.document.DocumentRepository
 import com.quarkdown.android.document.documentDataStore
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -23,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
 
 /**
  * Tests du suivi SAF par le LSP (plan4 §1-§3) :
@@ -32,8 +33,7 @@ import org.robolectric.RuntimeEnvironment
  *   pas `onValueChanged`) et `goToDefinition` relit le texte depuis le disque.
  */
 @RunWith(RobolectricTestRunner::class)
-class LspDocumentSwitchTest {
-
+class LspDocumentSwitchTest : QuarkdownTest() {
     private val scheduler = TestCoroutineScheduler()
     private val dispatcher = StandardTestDispatcher(scheduler)
 

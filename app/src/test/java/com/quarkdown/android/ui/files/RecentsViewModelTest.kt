@@ -1,6 +1,7 @@
 package com.quarkdown.android.ui.files
 
 import androidx.datastore.preferences.core.edit
+import com.quarkdown.android.QuarkdownTest
 import com.quarkdown.android.document.RecentEntry
 import com.quarkdown.android.document.RecentStore
 import com.quarkdown.android.document.documentDataStore
@@ -25,7 +26,7 @@ import org.robolectric.RuntimeEnvironment
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-class RecentsViewModelTest {
+class RecentsViewModelTest : QuarkdownTest() {
     private val scheduler = TestCoroutineScheduler()
     private val dispatcher = StandardTestDispatcher(scheduler)
     private val application

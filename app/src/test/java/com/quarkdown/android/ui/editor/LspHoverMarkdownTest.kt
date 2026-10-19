@@ -4,6 +4,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import com.quarkdown.android.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,8 +13,7 @@ import org.junit.Test
  * Tests unitaires du mini-renderer markdown du hover
  * ([buildHoverMarkdown]) : gras, italique, code, titres, listes, liens.
  */
-class LspHoverMarkdownTest {
-
+class LspHoverMarkdownTest : QuarkdownTest() {
     private val colors = lightColorScheme()
 
     @Test

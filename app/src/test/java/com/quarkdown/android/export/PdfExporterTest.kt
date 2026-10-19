@@ -1,6 +1,7 @@
 package com.quarkdown.android.export
 
 import android.content.Context
+import com.quarkdown.android.QuarkdownTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -22,7 +23,7 @@ import java.io.File
  * par le comportement en device/emulator ; les garde-fous amont sont testés ici.
  */
 @RunWith(RobolectricTestRunner::class)
-class PdfExporterTest {
+class PdfExporterTest : QuarkdownTest() {
     private lateinit var context: Context
     private lateinit var exporter: PdfExporter
     private lateinit var outDir: File

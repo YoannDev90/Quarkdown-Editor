@@ -1,7 +1,6 @@
 package com.quarkdown.android.lsp
 
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
+import com.quarkdown.android.QuarkdownTest
 import kotlinx.coroutines.runBlocking
 import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.MessageParams
@@ -12,11 +11,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Tests du client LSP Android : diagnostics par URI + bannières de messages. */
 @RunWith(RobolectricTestRunner::class)
-class AndroidLanguageClientTest {
-
+class AndroidLanguageClientTest : QuarkdownTest() {
     private val client = AndroidLanguageClient()
 
     private fun diagnostic(message: String) = Diagnostic().apply { setMessage(message) }
@@ -74,43 +74,48 @@ class AndroidLanguageClientTest {
     fun `publishDiagnostics - sans URI est ignoré`() {
         // lsp4j 1.0 refuse null en constructeur et setter : le champ uri
         // reste null par défaut si on n'appelle jamais setUri.
-        val params = PublishDiagnosticsParams().apply {
-            diagnostics = listOf(diagnostic("x"))
-        }
+        val params =
+            PublishDiagnosticsParams().apply {
+                diagnostics = listOf(diagnostic("x"))
+            }
         client.publishDiagnostics(params)
         assertTrue(client.diagnostics.value.isEmpty())
     }
 
     @Test
     fun `notices - showMessage émet toujours un avis`() {
-        val notices = collectNotices(1) {
-            client.showMessage(MessageParams(MessageType.Info, "info message"))
-        }
+        val notices =
+            collectNotices(1) {
+                client.showMessage(MessageParams(MessageType.Info, "info message"))
+            }
         assertEquals(listOf(LspNotice(MessageType.Info, "info message")), notices)
     }
 
     @Test
     fun `notices - logMessage de niveau Log ou Info n'est pas notifié`() {
-        val notices = collectNotices(0) {
-            client.logMessage(MessageParams(MessageType.Log, "log brut"))
-            client.logMessage(MessageParams(MessageType.Info, "info log"))
-        }
+        val notices =
+            collectNotices(0) {
+                client.logMessage(MessageParams(MessageType.Log, "log brut"))
+                client.logMessage(MessageParams(MessageType.Info, "info log"))
+            }
         assertTrue(notices.isEmpty())
     }
 
     @Test
     fun `notices - logMessage d'avertissement est notifié`() {
-        val notices = collectNotices(1) {
-            client.logMessage(MessageParams(MessageType.Warning, "attention"))
-        }
+        val notices =
+            collectNotices(1) {
+                client.logMessage(MessageParams(MessageType.Warning, "attention"))
+            }
         assertEquals(listOf(LspNotice(MessageType.Warning, "attention")), notices)
     }
 
     @Test
     fun `notices - logMessage d'erreur est notifié`() {
-        val notices = collectNotices(1) {
-            client.logMessage(MessageParams(MessageType.Error, "boom"))
-        }
+        val notices =
+            collectNotices(1) {
+                client.logMessage(MessageParams(MessageType.Error, "boom"))
+            }
         assertEquals(listOf(LspNotice(MessageType.Error, "boom")), notices)
     }
 
@@ -119,31 +124,36 @@ class AndroidLanguageClientTest {
         // lsp4j 1.0 interdit null en constructeur/setter : le champ reste null
         // par défaut si on n'appelle jamais setMessage.
         val params = MessageParams().apply { type = MessageType.Info }
-        val notices = collectNotices(0) {
-            client.showMessage(params)
-        }
+        val notices =
+            collectNotices(0) {
+                client.showMessage(params)
+            }
         assertTrue(notices.isEmpty())
     }
 
     /** Collecte les avis émis pendant [block], en en attendant [expected] au maximum. */
-    private fun collectNotices(expected: Int, block: () -> Unit): List<LspNotice> {
+    private fun collectNotices(
+        expected: Int,
+        block: () -> Unit,
+    ): List<LspNotice> {
         val collected = java.util.Collections.synchronizedList(mutableListOf<LspNotice>())
         val done = CountDownLatch(expected)
-        val collector = Thread {
-            try {
-                runBlocking {
-                    client.notices.collect {
-                        collected.add(it)
-                        done.countDown()
+        val collector =
+            Thread {
+                try {
+                    runBlocking {
+                        client.notices.collect {
+                            collected.add(it)
+                            done.countDown()
+                        }
                     }
+                } catch (_: InterruptedException) {
+                    // fin du test
                 }
-            } catch (_: InterruptedException) {
-                // fin du test
+            }.apply {
+                isDaemon = true
+                start()
             }
-        }.apply {
-            isDaemon = true
-            start()
-        }
         // Laisse le collecteur s'abonner avant d'émettre (SharedFlow sans replay).
         Thread.sleep(100)
         block()

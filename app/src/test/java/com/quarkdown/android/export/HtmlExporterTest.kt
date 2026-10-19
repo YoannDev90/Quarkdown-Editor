@@ -1,6 +1,7 @@
 package com.quarkdown.android.export
 
 import android.content.Context
+import com.quarkdown.android.QuarkdownTest
 import com.quarkdown.android.compiler.QdCompiler
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -18,7 +19,7 @@ import java.io.File
  * (avec @import et url()), images, et nommage du fichier de sortie.
  */
 @RunWith(RobolectricTestRunner::class)
-class HtmlExporterTest {
+class HtmlExporterTest : QuarkdownTest() {
     private lateinit var context: Context
     private lateinit var exporter: HtmlExporter
     private lateinit var outDir: File

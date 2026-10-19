@@ -1,5 +1,6 @@
 package com.quarkdown.android.lsp
 
+import com.quarkdown.android.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -7,8 +8,7 @@ import org.junit.Test
  * Tests unitaires des conversions offset UTF-16 <-> position LSP.
  * Les offsets Compose/Java sont déjà du UTF-16 : aucune conversion byte.
  */
-class QdLanguageServicePositionTest {
-
+class QdLanguageServicePositionTest : QuarkdownTest() {
     // --- positionAt ---
 
     @Test

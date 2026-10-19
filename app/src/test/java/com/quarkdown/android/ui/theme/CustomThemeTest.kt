@@ -1,6 +1,7 @@
 package com.quarkdown.android.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.quarkdown.android.QuarkdownTest
 import com.quarkdown.android.util.SettingsImportException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -12,32 +13,32 @@ import org.robolectric.RobolectricTestRunner
 
 /** Tests du parsing et de l'application du thème custom importé. */
 @RunWith(RobolectricTestRunner::class)
-class CustomThemeTest {
-
+class CustomThemeTest : QuarkdownTest() {
     // --- Parsing ---
 
     @Test
     fun `fromJson - thème complet parse les 10 rôles par variante`() {
-        val theme = CustomTheme.fromJson(
-            """
-            {
-              "name": "Néon",
-              "light": {
-                "primary": "#112233",
-                "onPrimary": "#445566",
-                "primaryContainer": "#778899",
-                "onPrimaryContainer": "#AABBCC",
-                "secondary": "#123456",
-                "tertiary": "#654321",
-                "surface": "#F0F0F0",
-                "onSurface": "#0F0F0F",
-                "background": "#FFFFFF",
-                "error": "#FF0000"
-              },
-              "dark": { "primary": "#98C1D9" }
-            }
-            """.trimIndent(),
-        )
+        val theme =
+            CustomTheme.fromJson(
+                """
+                {
+                  "name": "Néon",
+                  "light": {
+                    "primary": "#112233",
+                    "onPrimary": "#445566",
+                    "primaryContainer": "#778899",
+                    "onPrimaryContainer": "#AABBCC",
+                    "secondary": "#123456",
+                    "tertiary": "#654321",
+                    "surface": "#F0F0F0",
+                    "onSurface": "#0F0F0F",
+                    "background": "#FFFFFF",
+                    "error": "#FF0000"
+                  },
+                  "dark": { "primary": "#98C1D9" }
+                }
+                """.trimIndent(),
+            )
 
         assertEquals("Néon", theme.name)
         assertEquals(Color(0xFF112233), theme.light.primary)
@@ -77,9 +78,10 @@ class CustomThemeTest {
 
     @Test
     fun `fromJson - couleur mal formée lève SettingsImportException`() {
-        val error = assertThrows(SettingsImportException::class.java) {
-            CustomTheme.fromJson("""{"light": {"primary": "rouge"}}""")
-        }
+        val error =
+            assertThrows(SettingsImportException::class.java) {
+                CustomTheme.fromJson("""{"light": {"primary": "rouge"}}""")
+            }
 
         assertTrue(error.message!!.contains("primary"))
     }
@@ -100,9 +102,10 @@ class CustomThemeTest {
 
     @Test
     fun `toLightScheme - les rôles importés remplacent le fallback`() {
-        val theme = CustomTheme.fromJson(
-            """{"light": {"primary": "#112233", "surface": "#ABCDEF"}}""",
-        )
+        val theme =
+            CustomTheme.fromJson(
+                """{"light": {"primary": "#112233", "surface": "#ABCDEF"}}""",
+            )
 
         val scheme = theme.toLightScheme(fallbackLight())
 
@@ -150,17 +153,19 @@ class CustomThemeTest {
      * (interne au module), ici un ColorScheme de secours suffit pour vérifier
      * que les rôles absents sont complétés par le fallback.
      */
-    private fun fallbackLight() = androidx.compose.material3.lightColorScheme(
-        primary = Color(0xFF3D5A80),
-        surface = Color.White,
-        error = Color(0xFFB00020),
-        background = Color(0xFFF7F9FC),
-    )
+    private fun fallbackLight() =
+        androidx.compose.material3.lightColorScheme(
+            primary = Color(0xFF3D5A80),
+            surface = Color.White,
+            error = Color(0xFFB00020),
+            background = Color(0xFFF7F9FC),
+        )
 
-    private fun fallbackDark() = androidx.compose.material3.darkColorScheme(
-        primary = Color(0xFF98C1D9),
-        surface = Color(0xFF243447),
-        error = Color(0xFFCF6679),
-        background = Color(0xFF1B2733),
-    )
+    private fun fallbackDark() =
+        androidx.compose.material3.darkColorScheme(
+            primary = Color(0xFF98C1D9),
+            surface = Color(0xFF243447),
+            error = Color(0xFFCF6679),
+            background = Color(0xFF1B2733),
+        )
 }

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.datastore.preferences.core.edit
+import com.quarkdown.android.QuarkdownTest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -26,7 +27,7 @@ import java.io.File
  * Le DataStore est un singleton partage : on le vide avant chaque test.
  */
 @RunWith(RobolectricTestRunner::class)
-class DocumentRepositoryTest {
+class DocumentRepositoryTest : QuarkdownTest() {
     private val application get() = RuntimeEnvironment.getApplication()
 
     @Before
@@ -128,7 +129,11 @@ class DocumentRepositoryTest {
 
                     override fun write(b: Int) = buffer.write(b)
 
-                    override fun write(b: ByteArray, off: Int, len: Int) = buffer.write(b, off, len)
+                    override fun write(
+                        b: ByteArray,
+                        off: Int,
+                        len: Int,
+                    ) = buffer.write(b, off, len)
 
                     override fun close() {
                         writes += buffer.toString("UTF-8")

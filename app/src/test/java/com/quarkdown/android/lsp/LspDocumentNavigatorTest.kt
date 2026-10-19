@@ -1,5 +1,6 @@
 package com.quarkdown.android.lsp
 
+import com.quarkdown.android.QuarkdownTest
 import org.eclipse.lsp4j.SymbolKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -10,8 +11,7 @@ import org.junit.Test
  * (`DocumentNavigator`) : définitions (ancres + appels de fonction)
  * et symboles (titres + commandes).
  */
-class LspDocumentNavigatorTest {
-
+class LspDocumentNavigatorTest : QuarkdownTest() {
     private val uri = "file:///document.qd"
 
     // --- symbols ---

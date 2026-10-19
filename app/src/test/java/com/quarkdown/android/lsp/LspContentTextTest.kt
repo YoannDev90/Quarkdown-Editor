@@ -1,17 +1,17 @@
 package com.quarkdown.android.lsp
 
+import com.quarkdown.android.QuarkdownTest
 import org.eclipse.lsp4j.CompletionItem
 import org.eclipse.lsp4j.Hover
-import org.eclipse.lsp4j.MarkupContent
 import org.eclipse.lsp4j.MarkedString
+import org.eclipse.lsp4j.MarkupContent
 import org.eclipse.lsp4j.jsonrpc.messages.Either
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Tests des helpers d'extraction de texte LSP (hover + complétion). */
-class LspContentTextTest {
-
+class LspContentTextTest : QuarkdownTest() {
     // --- Hover.contentText ---
 
     @Test
@@ -34,54 +34,62 @@ class LspContentTextTest {
 
     @Test
     fun `contentText - Either left avec une chaîne`() {
-        val hover = Hover().apply {
-            contents = Either.forLeft(listOf(Either.forLeft("simple")))
-        }
+        val hover =
+            Hover().apply {
+                contents = Either.forLeft(listOf(Either.forLeft("simple")))
+            }
         assertEquals("simple", hover.contentText())
     }
 
     @Test
     fun `contentText - Either left avec MarkedString`() {
-        val hover = Hover().apply {
-            contents = Either.forLeft(
-                listOf(Either.forRight(MarkedString().apply { value = "doc" })),
-            )
-        }
+        val hover =
+            Hover().apply {
+                contents =
+                    Either.forLeft(
+                        listOf(Either.forRight(MarkedString().apply { value = "doc" })),
+                    )
+            }
         assertEquals("doc", hover.contentText())
     }
 
     @Test
     fun `contentText - Either left mélange chaîne et MarkedString`() {
-        val hover = Hover().apply {
-            contents = Either.forLeft(
-                listOf(
-                    Either.forLeft("titre"),
-                    Either.forRight(MarkedString().apply { value = "détails" }),
-                ),
-            )
-        }
+        val hover =
+            Hover().apply {
+                contents =
+                    Either.forLeft(
+                        listOf(
+                            Either.forLeft("titre"),
+                            Either.forRight(MarkedString().apply { value = "détails" }),
+                        ),
+                    )
+            }
         assertEquals("titre\n\ndétails", hover.contentText())
     }
 
     @Test
     fun `contentText - Either left ignore les entrées vides`() {
-        val hover = Hover().apply {
-            contents = Either.forLeft(
-                listOf(
-                    Either.forLeft(""),
-                    Either.forRight(MarkedString().apply { value = "   " }),
-                    Either.forLeft("utile"),
-                ),
-            )
-        }
+        val hover =
+            Hover().apply {
+                contents =
+                    Either.forLeft(
+                        listOf(
+                            Either.forLeft(""),
+                            Either.forRight(MarkedString().apply { value = "   " }),
+                            Either.forLeft("utile"),
+                        ),
+                    )
+            }
         assertEquals("utile", hover.contentText())
     }
 
     @Test
     fun `contentText - Either left vide renvoie null`() {
-        val hover = Hover().apply {
-            contents = Either.forLeft(emptyList())
-        }
+        val hover =
+            Hover().apply {
+                contents = Either.forLeft(emptyList())
+            }
         assertNull(hover.contentText())
     }
 
@@ -95,33 +103,37 @@ class LspContentTextTest {
 
     @Test
     fun `documentationText - chaîne`() {
-        val item = CompletionItem().apply {
-            documentation = Either.forLeft("une doc")
-        }
+        val item =
+            CompletionItem().apply {
+                documentation = Either.forLeft("une doc")
+            }
         assertEquals("une doc", item.documentationText())
     }
 
     @Test
     fun `documentationText - MarkupContent`() {
-        val item = CompletionItem().apply {
-            documentation = Either.forRight(MarkupContent("markdown", "**doc**"))
-        }
+        val item =
+            CompletionItem().apply {
+                documentation = Either.forRight(MarkupContent("markdown", "**doc**"))
+            }
         assertEquals("**doc**", item.documentationText())
     }
 
     @Test
     fun `documentationText - chaîne vide renvoie null`() {
-        val item = CompletionItem().apply {
-            documentation = Either.forLeft("  ")
-        }
+        val item =
+            CompletionItem().apply {
+                documentation = Either.forLeft("  ")
+            }
         assertNull(item.documentationText())
     }
 
     @Test
     fun `documentationText - MarkupContent vide renvoie null`() {
-        val item = CompletionItem().apply {
-            documentation = Either.forRight(MarkupContent("markdown", ""))
-        }
+        val item =
+            CompletionItem().apply {
+                documentation = Either.forRight(MarkupContent("markdown", ""))
+            }
         assertNull(item.documentationText())
     }
 }

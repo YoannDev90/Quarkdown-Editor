@@ -1,7 +1,7 @@
 package com.quarkdown.android.lsp
 
 import android.content.Context
-import java.io.File
+import com.quarkdown.android.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -9,11 +9,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
 
 /** Tests de l'extraction paresseuse du catalogue de docs LSP depuis les assets. */
 @RunWith(RobolectricTestRunner::class)
-class DocInstallerTest {
-
+class DocInstallerTest : QuarkdownTest() {
     private lateinit var context: Context
 
     @Before

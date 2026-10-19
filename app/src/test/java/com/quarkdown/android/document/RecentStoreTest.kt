@@ -1,6 +1,7 @@
 package com.quarkdown.android.document
 
 import androidx.datastore.preferences.core.edit
+import com.quarkdown.android.QuarkdownTest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -16,7 +17,7 @@ import org.robolectric.RuntimeEnvironment
  * Le DataStore est un singleton partage : on le vide avant chaque test.
  */
 @RunWith(RobolectricTestRunner::class)
-class RecentStoreTest {
+class RecentStoreTest : QuarkdownTest() {
     private val application get() = RuntimeEnvironment.getApplication()
 
     @Before

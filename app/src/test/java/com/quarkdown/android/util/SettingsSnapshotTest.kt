@@ -1,5 +1,6 @@
 package com.quarkdown.android.util
 
+import com.quarkdown.android.QuarkdownTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,20 +16,20 @@ import org.robolectric.RobolectricTestRunner
  * Robolectric fournit `org.json`, absent du JVM simple.
  */
 @RunWith(RobolectricTestRunner::class)
-class SettingsSnapshotTest {
-
-    private fun fullSnapshot() = SettingsSnapshot(
-        version = SettingsSnapshot.CURRENT_VERSION,
-        fontSize = 18f,
-        previewDebounceMs = 250L,
-        dynamicColor = false,
-        wordWrap = false,
-        autoClose = false,
-        autoIndent = false,
-        minimap = true,
-        themePreset = SettingsRepository.THEME_PRESET_CUSTOM,
-        customThemeJson = """{"name":"Néon","light":{"primary":"#FF00FF"}}""",
-    )
+class SettingsSnapshotTest : QuarkdownTest() {
+    private fun fullSnapshot() =
+        SettingsSnapshot(
+            version = SettingsSnapshot.CURRENT_VERSION,
+            fontSize = 18f,
+            previewDebounceMs = 250L,
+            dynamicColor = false,
+            wordWrap = false,
+            autoClose = false,
+            autoIndent = false,
+            minimap = true,
+            themePreset = SettingsRepository.THEME_PRESET_CUSTOM,
+            customThemeJson = """{"name":"Néon","light":{"primary":"#FF00FF"}}""",
+        )
 
     // --- Round-trip ---
 
@@ -83,18 +84,20 @@ class SettingsSnapshotTest {
 
     @Test
     fun `fromJson - clés inconnues ignorées`() {
-        val restored = SettingsSnapshot.fromJson(
-            """{"fontSize": 16, "inconnue": {"x": 1}, "autre": [1,2,3]}""",
-        )
+        val restored =
+            SettingsSnapshot.fromJson(
+                """{"fontSize": 16, "inconnue": {"x": 1}, "autre": [1,2,3]}""",
+            )
 
         assertEquals(16f, restored.fontSize)
     }
 
     @Test
     fun `fromJson - valeurs hors bornes clampées`() {
-        val restored = SettingsSnapshot.fromJson(
-            """{"fontSize": 999, "previewDebounceMs": 1}""",
-        )
+        val restored =
+            SettingsSnapshot.fromJson(
+                """{"fontSize": 999, "previewDebounceMs": 1}""",
+            )
 
         assertEquals(SettingsSnapshot.FONT_SIZE_MAX, restored.fontSize)
         assertEquals(SettingsSnapshot.DEBOUNCE_MIN_MS, restored.previewDebounceMs)
@@ -102,9 +105,10 @@ class SettingsSnapshotTest {
 
     @Test
     fun `fromJson - valeurs sous les bornes clampées`() {
-        val restored = SettingsSnapshot.fromJson(
-            """{"fontSize": 1, "previewDebounceMs": 999999}""",
-        )
+        val restored =
+            SettingsSnapshot.fromJson(
+                """{"fontSize": 1, "previewDebounceMs": 999999}""",
+            )
 
         assertEquals(SettingsSnapshot.FONT_SIZE_MIN, restored.fontSize)
         assertEquals(SettingsSnapshot.DEBOUNCE_MAX_MS, restored.previewDebounceMs)
@@ -127,9 +131,10 @@ class SettingsSnapshotTest {
 
     @Test
     fun `fromJson - preset custom conserve le JSON du thème`() {
-        val restored = SettingsSnapshot.fromJson(
-            """{"themePreset": "custom", "customThemeJson": "{\"name\":\"Néon\"}"}""",
-        )
+        val restored =
+            SettingsSnapshot.fromJson(
+                """{"themePreset": "custom", "customThemeJson": "{\"name\":\"Néon\"}"}""",
+            )
 
         assertEquals(SettingsRepository.THEME_PRESET_CUSTOM, restored.themePreset)
         assertEquals("""{"name":"Néon"}""", restored.customThemeJson)
@@ -139,9 +144,10 @@ class SettingsSnapshotTest {
 
     @Test
     fun `fromJson - JSON corrompu lève SettingsImportException`() {
-        val error = assertThrows(SettingsImportException::class.java) {
-            SettingsSnapshot.fromJson("{ceci n'est pas du json")
-        }
+        val error =
+            assertThrows(SettingsImportException::class.java) {
+                SettingsSnapshot.fromJson("{ceci n'est pas du json")
+            }
 
         assertTrue(error.message!!.contains("JSON invalide"))
     }
@@ -155,9 +161,10 @@ class SettingsSnapshotTest {
 
     @Test
     fun `fromJson - version non supportée lève SettingsImportException`() {
-        val error = assertThrows(SettingsImportException::class.java) {
-            SettingsSnapshot.fromJson("""{"version": 99}""")
-        }
+        val error =
+            assertThrows(SettingsImportException::class.java) {
+                SettingsSnapshot.fromJson("""{"version": 99}""")
+            }
 
         assertTrue(error.message!!.contains("99"))
     }

@@ -3,6 +3,7 @@ package com.quarkdown.android.ui.editor
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import com.quarkdown.android.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,19 +12,19 @@ import org.junit.Test
  * Tests du surlignage de recherche : les longueurs de match viennent de
  * `SearchState.matchLengths` (vraies plages regex), pas de `query.length`.
  */
-class SearchHighlightTransformationTest {
-
+class SearchHighlightTransformationTest : QuarkdownTest() {
     private val colors = lightColorScheme()
 
     @Test
     fun `regex variable length - a+ surligne 3 caracteres pas 2`() {
         // "aaa" : a+ capture 3 caractères, query.length serait 2 (faux).
-        val transformation = SearchHighlightTransformation(
-            matches = listOf(0),
-            matchLengths = listOf(3),
-            currentIndex = 0,
-            colors = colors,
-        )
+        val transformation =
+            SearchHighlightTransformation(
+                matches = listOf(0),
+                matchLengths = listOf(3),
+                currentIndex = 0,
+                colors = colors,
+            )
 
         val result = transformation.filter(AnnotatedString("aaa b"))
 
@@ -35,12 +36,13 @@ class SearchHighlightTransformationTest {
 
     @Test
     fun `litteral - longueur egale a la requête`() {
-        val transformation = SearchHighlightTransformation(
-            matches = listOf(0, 6),
-            matchLengths = listOf(5, 5),
-            currentIndex = 1,
-            colors = colors,
-        )
+        val transformation =
+            SearchHighlightTransformation(
+                matches = listOf(0, 6),
+                matchLengths = listOf(5, 5),
+                currentIndex = 1,
+                colors = colors,
+            )
 
         val result = transformation.filter(AnnotatedString("hello hello"))
 
@@ -54,12 +56,13 @@ class SearchHighlightTransformationTest {
 
     @Test
     fun `match hors bornes - tronque sans crash`() {
-        val transformation = SearchHighlightTransformation(
-            matches = listOf(2),
-            matchLengths = listOf(10),
-            currentIndex = 0,
-            colors = colors,
-        )
+        val transformation =
+            SearchHighlightTransformation(
+                matches = listOf(2),
+                matchLengths = listOf(10),
+                currentIndex = 0,
+                colors = colors,
+            )
 
         val result = transformation.filter(AnnotatedString("abcd"))
 
@@ -71,12 +74,13 @@ class SearchHighlightTransformationTest {
 
     @Test
     fun `matchLengths plus court que matches - ignore sans crash`() {
-        val transformation = SearchHighlightTransformation(
-            matches = listOf(0, 6),
-            matchLengths = listOf(5),
-            currentIndex = 0,
-            colors = colors,
-        )
+        val transformation =
+            SearchHighlightTransformation(
+                matches = listOf(0, 6),
+                matchLengths = listOf(5),
+                currentIndex = 0,
+                colors = colors,
+            )
 
         val result = transformation.filter(AnnotatedString("hello hello"))
 
@@ -86,12 +90,13 @@ class SearchHighlightTransformationTest {
 
     @Test
     fun `aucune correspondance - texte intact`() {
-        val transformation = SearchHighlightTransformation(
-            matches = emptyList(),
-            matchLengths = emptyList(),
-            currentIndex = -1,
-            colors = colors,
-        )
+        val transformation =
+            SearchHighlightTransformation(
+                matches = emptyList(),
+                matchLengths = emptyList(),
+                currentIndex = -1,
+                colors = colors,
+            )
 
         val result = transformation.filter(AnnotatedString("hello"))
 
