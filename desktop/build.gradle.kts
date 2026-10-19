@@ -67,7 +67,7 @@ kotlin {
 
 compose.desktop {
     application {
-        mainClass = "com.quarkdown.desktop.MainKt"
+        mainClass = "dev.quarkdown.editor.desktop.MainKt"
 
         nativeDistributions {
             packageName = "Quarkdown"

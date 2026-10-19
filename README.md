@@ -1,39 +1,44 @@
-# Quarkdown Android
+# Quarkdown Editor
 
-A **Quarkdown** / Markdown editor for Android, in Kotlin + Jetpack Compose.
-
-> Personal project. Not published on the Play Store. Licensed under **GPL-3.0** (imposed by Quarkdown).
+A **Quarkdown** / **Markdown** editor for both Desktop & Android,
+built in Kotlin & Jetpack Compose.
 
 ## Features
 
-| | Status |
-|---|---|
-| Text editor (`.qd` / `.md`) | ✅ |
-| Syntax highlighting (tree-sitter) | ✅ |
-| Embedded LSP (completions / hover / diagnostics) | ✅ |
-| HTML preview (in-process compilation) | ✅ |
-| Open / save via SAF (Storage Access Framework) | ✅ |
-| Recent documents | ✅ |
-| Settings (font size, preview debounce, Material You) | ✅ |
+| Feature | Status | Desktop | Android |
+|---------|---|---|---|
+| Text editor (`.qd` / `.md`) | ✅ | ✅ | ✅ |
+| Syntax highlighting (tree-sitter) | ✅ | ✅ |✅ |
+| Embedded LSP (completions / hover / diagnostics) | ✅ |✅ |✅ |
+| HTML preview (in-process compilation) | ✅ |✅ |✅ |
+| Open / save via SAF (Storage Access Framework) | ✅ |✅ |✅ |
+| Recent documents | ✅ |✅ |✅ |
+| Settings (font size, preview debounce, Material You) | ✅ |✅ |✅ |
 
 ## Architecture
 
-Quarkdown is written in Kotlin/JVM, so the compiler and LSP are **embedded in-process** in the app (no server process, no stdio/JSON-RPC).
+Quarkdown is written in Kotlin/JVM,
+so the compiler and LSP are **embedded in-process** in the app
+(no server process, no stdio/JSON-RPC).
 
-- **Highlighting**: native tree-sitter bindings (`ktreesitter-android`) + Quarkdown grammars compiled to `.so` via NDK/CMake, with `highlights.scm` queries (block + inline with injections).
-- **Compilation**: Quarkdown included as a source build (`includeBuild` of the `quarkdown-src` submodule), pipeline `PipelineExecutionStrategy` → HTML + assets (KaTeX, highlight.js…) rendered in a `WebView`.
-- **LSP**: `QuarkdownLanguageServer` instantiated directly, custom Kotlin `LanguageClient` (no JSON-RPC), stdlib function catalog bundled in the build-generated `qd-docs` assets and extracted on first launch.
+- **Highlighting**: native tree-sitter bindings
+(`ktreesitter-android`) + Quarkdown grammars compiled to `.so`
+via NDK/CMake,with `highlights.scm` queries
+(block + inline with injections).
 
-## Tech stack
+- **Compilation**: Quarkdown included as a source build
+(`includeBuild` of the `quarkdown-src` submodule), pipeline
+`PipelineExecutionStrategy` → HTML + assets
+(KaTeX, highlight.js…) rendered in a `WebView`.
 
-- Kotlin 2.4.20, AGP 9.3.1 (integrated Kotlin), Compose BOM 2026.09.00
-- minSdk 26, compileSdk 37, NDK 27, Gradle 9.5.1
-- `ktreesitter-android` 0.25.1 (grammar ABI 14)
-- DataStore Preferences (settings + recent documents)
+- **LSP**: `QuarkdownLanguageServer` instantiated directly,
+custom Kotlin `LanguageClient` (no JSON-RPC),
+stdlib function catalog bundled in the build-generated
+`qd-docs` assets and extracted on first launch.
 
 ## Build
 
-Prerequisites (managed by `mise` where possible):
+Prerequisites (managed by [`mise`](https://mise.jdx.dev/) where possible):
 
 - **mise**: `mise install` sets up JDK 21, Node 22, ktlint, pre-commit.
 - **Android SDK** (`ANDROID_HOME`): platforms 35/37, build-tools, NDK 27.
@@ -57,13 +62,6 @@ Node/npm is required by the build: it powers the HTML runtime bundle
 Nothing is vendored: source dependencies live in git submodules and the
 build assembles the artifacts on the fly.
 
-| Submodule | Role |
-|---|---|
-| `quarkdown-src` | Quarkdown compiler (includeBuild), pinned on iamgio/quarkdown#737 |
-| `app/src/main/cpp/grammars/tree-sitter-quarkdown` | Tree-sitter block + inline grammars (kinten108101) |
-| `app/src/main/cpp/third_party/tree-sitter` | Tree-sitter runtime (v0.27.1) |
-| `tools` | Shared dev tools (YoannDev90/android-tools) |
-
 Three things are generated at build time into `app/build/generated/assets/`
 (exposed as an assets source directory, never committed):
 
@@ -75,11 +73,11 @@ Three things are generated at build time into `app/build/generated/assets/`
 
 ## Project structure
 
-```
+```tree
 app/src/main/
 ├─ cpp/                    # tree-sitter grammars + runtime (submodules) + JNI
 ├─ assets/                 # demo files… (qd-docs, html-runtime, queries are build-generated)
-└─ java/com/quarkdown/android/
+└─ kotlin/dev/quarkdown/editor/android/
    ├─ ui/editor/           # Compose screens (editor, preview, settings)
    ├─ highlight/           # tree-sitter highlighting → AnnotatedString
    ├─ treesitter/          # native JNI bindings

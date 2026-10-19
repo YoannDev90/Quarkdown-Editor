@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.quarkdown.android"
+    namespace = "dev.quarkdown.editor.android"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.quarkdown.android"
+        applicationId = "dev.quarkdown.editor.android"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

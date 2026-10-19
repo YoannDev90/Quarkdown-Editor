@@ -8,7 +8,7 @@ plugins {
 
 kotlin {
     android {
-        namespace = "com.quarkdown.shared"
+        namespace = "dev.quarkdown.editor"
         compileSdk = 37
         minSdk = 26
 

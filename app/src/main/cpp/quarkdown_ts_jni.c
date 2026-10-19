@@ -7,7 +7,7 @@ const TSLanguage *tree_sitter_quarkdown(void);
 const TSLanguage *tree_sitter_quarkdown_inline(void);
 
 JNIEXPORT jlong JNICALL
-Java_com_quarkdown_android_treesitter_Native_quarkdownLanguage(
+Java_dev_quarkdown_editor_android_treesitter_Native_quarkdownLanguage(
     JNIEnv *env, jobject thiz) {
   (void)env;
   (void)thiz;
@@ -15,7 +15,7 @@ Java_com_quarkdown_android_treesitter_Native_quarkdownLanguage(
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_quarkdown_android_treesitter_Native_quarkdownInlineLanguage(
+Java_dev_quarkdown_editor_android_treesitter_Native_quarkdownInlineLanguage(
     JNIEnv *env, jobject thiz) {
   (void)env;
   (void)thiz;

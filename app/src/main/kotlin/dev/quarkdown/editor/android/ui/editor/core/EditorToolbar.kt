@@ -1,0 +1,96 @@
+package dev.quarkdown.editor.android.ui.editor.core
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+/**
+ * Barre d'outils de l'éditeur : undo/redo, recherche et vue diff.
+ *
+ * Placée au-dessus de `LspStatusBar` dans le `topBar` de l'`EditorScreen`
+ * (elle ne touche pas à `LspOverlays.kt`).
+ *
+ * Le bouton Diff suit le contrat agent 6 : [canDiff] est faux tant que
+ * `savedText` est null (onglet sans sauvegarde connue), auquel cas il est
+ * grisé. Il reste visible en lecture seule : « pas de sauvegarde » et
+ * « lecture seule » sont des états distincts (plan 8 §6).
+ */
+@Composable
+fun EditorToolbar(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    searchOpen: Boolean,
+    canDiff: Boolean = false,
+    diffOpen: Boolean = false,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onToggleSearch: () -> Unit,
+    onToggleDiff: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Pas d'icônes Undo/Redo dans material-icons-core : glyphes Unicode.
+            TextButton(onClick = onUndo, enabled = canUndo) {
+                Text(
+                    text = "↶",
+                    modifier = Modifier.semantics { contentDescription = "Annuler" },
+                )
+            }
+            TextButton(onClick = onRedo, enabled = canRedo) {
+                Text(
+                    text = "↷",
+                    modifier = Modifier.semantics { contentDescription = "Rétablir" },
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            TextButton(onClick = onToggleDiff, enabled = canDiff) {
+                Text(
+                    // Même pattern a11y (323a2ea) : glyphes Unicode + description.
+                    text = "≠",
+                    modifier = Modifier.semantics { contentDescription = "Diff avec la sauvegarde" },
+                    color =
+                        when {
+                            diffOpen -> MaterialTheme.colorScheme.primary
+                            canDiff -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
+                )
+            }
+            IconButton(onClick = onToggleSearch) {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = "Rechercher",
+                    tint =
+                        if (searchOpen) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                )
+            }
+        }
+    }
+}
