@@ -18,6 +18,7 @@ import com.quarkdown.installlayout.InstallLayoutDirectory
 import com.quarkdown.rendering.html.HtmlExportOptions
 import com.quarkdown.rendering.html.extension.html
 import com.quarkdown.stdlib.Stdlib
+import dev.quarkdown.editor.platform.ContextAssetLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -51,8 +52,10 @@ class QdCompiler(
 ) {
     private val appContext = context.applicationContext
 
+    private val assetLoader = ContextAssetLoader(appContext)
+
     /** Racine d'installation Quarkdown, ex. `filesDir/quarkdown-install/lib`. */
-    private val installLibDir = File(appContext.filesDir, "$INSTALL_DIR_NAME/lib")
+    private val installLibDir = File(assetLoader.runtimeInstallDir, "lib")
 
     /** Sous-arbre HTML de l'installation : `<install>/lib/html`. */
     private val htmlResourcesDir = File(installLibDir, "html")
@@ -127,7 +130,7 @@ class QdCompiler(
      */
     private fun ensureRuntimeInstalled() {
         val stamp = runtimeStamp()
-        val marker = File(appContext.filesDir, "$INSTALL_DIR_NAME/.runtime")
+        val marker = File(assetLoader.runtimeInstallDir, ".runtime")
         if (marker.isFile && marker.readText() == stamp && htmlResourcesDir.isDirectory) return
 
         if (htmlResourcesDir.exists()) htmlResourcesDir.deleteRecursively()
@@ -151,10 +154,10 @@ class QdCompiler(
         assetPath: String,
         target: File,
     ) {
-        val children = appContext.assets.list(assetPath).orEmpty()
+        val children = assetLoader.list(assetPath)
         if (children.isEmpty()) {
             target.parentFile?.mkdirs()
-            appContext.assets.open(assetPath).use { input ->
+            assetLoader.open(assetPath).use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }
             return
@@ -183,7 +186,6 @@ class QdCompiler(
     private fun detail(error: Throwable): String = error.message?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName
 
     companion object {
-        private const val INSTALL_DIR_NAME = "quarkdown-install"
         private const val ASSET_ROOT = "html-runtime"
         private val ASSET_ROOT_CHILDREN = listOf("lib", "script", "theme")
         private const val OUTPUT_RESOURCE_NAME = "preview"

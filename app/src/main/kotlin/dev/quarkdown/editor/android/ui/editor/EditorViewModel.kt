@@ -14,6 +14,7 @@ import dev.quarkdown.editor.document.DocTab
 import dev.quarkdown.editor.document.DocumentIntentBus
 import dev.quarkdown.editor.document.EditorConfigPrefs
 import dev.quarkdown.editor.document.applyEditorConfig
+import dev.quarkdown.editor.platform.ContextAssetLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -49,6 +50,7 @@ private fun seedDemoIfNeeded(
 ) {
     synchronized(demoSeedLock) {
         if (documentFile.exists() && documentFile.length() > 0) return
+        val loader = ContextAssetLoader(application)
         val directory = documentFile.parentFile ?: return
         for (assetPath in DEMO_ASSETS) {
             val target =
@@ -57,7 +59,7 @@ private fun seedDemoIfNeeded(
                     documentFile.name.takeIf { assetPath.endsWith(".qd") }
                         ?: assetPath.substringAfterLast('/'),
                 )
-            application.assets.open(assetPath).use { input ->
+            loader.open(assetPath).use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }
         }
@@ -66,7 +68,7 @@ private fun seedDemoIfNeeded(
 
 /** Document édité par défaut (partagé avec le LSP pour l'URI du texte). */
 internal fun documentFileOf(application: Application): File =
-    File(application.filesDir, "documents")
+    File(ContextAssetLoader(application).workingDirectory)
         .apply { mkdirs() }
         .let { File(it, "document.qd") }
         .also { seedDemoIfNeeded(application, it) }
