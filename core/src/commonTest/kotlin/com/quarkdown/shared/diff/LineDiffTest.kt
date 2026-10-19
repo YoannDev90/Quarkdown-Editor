@@ -1,5 +1,6 @@
-package com.quarkdown.android.ui.editor.diff
+package com.quarkdown.shared.diff
 
+import com.quarkdown.shared.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -8,7 +9,7 @@ import org.junit.Test
 /**
  * Tests du diff LCS pur (plan 8 §5) : cas nommés, zéro dépendance Compose.
  */
-class LineDiffTest {
+class LineDiffTest : QuarkdownTest() {
     private fun render(lines: List<DiffLine>): List<String> =
         lines.map {
             when (it) {

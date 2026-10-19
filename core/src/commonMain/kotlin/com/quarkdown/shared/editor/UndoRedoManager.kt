@@ -1,4 +1,4 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -30,7 +30,6 @@ class UndoRedoManager(
     private val coalesceWindowMs: Long = DEFAULT_COALESCE_MS,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-
     /**
      * Différentiel entre deux états successifs : remplacer [removed] par
      * [inserted] dans le texte, à partir de l'offset [start].
@@ -133,7 +132,11 @@ class UndoRedoManager(
     }
 
     /** Diff prefixe/suffixe communs entre deux textes. */
-    private fun diff(before: TextFieldValue, after: TextFieldValue, timestamp: Long): Edit {
+    private fun diff(
+        before: TextFieldValue,
+        after: TextFieldValue,
+        timestamp: Long,
+    ): Edit {
         val oldText = before.text
         val newText = after.text
 
@@ -160,34 +163,48 @@ class UndoRedoManager(
     }
 
     /** Deux éditions se fusionnent si ce sont des courses consécutives et adjacentes. */
-    private fun canCoalesce(last: Edit, next: Edit): Boolean {
+    private fun canCoalesce(
+        last: Edit,
+        next: Edit,
+    ): Boolean {
         if (next.timestamp - last.timestamp > coalesceWindowMs) return false
-        val insertionRun = last.removed.isEmpty() &&
-            next.removed.isEmpty() &&
-            next.start == last.start + last.inserted.length
-        val deletionRun = last.inserted.isEmpty() &&
-            next.inserted.isEmpty() &&
-            next.start + next.removed.length == last.start
+        val insertionRun =
+            last.removed.isEmpty() &&
+                next.removed.isEmpty() &&
+                next.start == last.start + last.inserted.length
+        val deletionRun =
+            last.inserted.isEmpty() &&
+                next.inserted.isEmpty() &&
+                next.start + next.removed.length == last.start
         return insertionRun || deletionRun
     }
 
-    private fun merge(first: Edit, second: Edit): Edit = when {
-        // Course d'insertion : les lettres tapées se suivent.
-        first.removed.isEmpty() && second.removed.isEmpty() -> first.copy(
-            inserted = first.inserted + second.inserted,
-            afterSelection = second.afterSelection,
-            timestamp = second.timestamp,
-        )
-        // Course de suppression : retours arrière consécutifs.
-        else -> first.copy(
-            start = second.start,
-            removed = second.removed + first.removed,
-            afterSelection = second.afterSelection,
-            timestamp = second.timestamp,
-        )
-    }
+    private fun merge(
+        first: Edit,
+        second: Edit,
+    ): Edit =
+        when {
+            // Course d'insertion : les lettres tapées se suivent.
+            first.removed.isEmpty() && second.removed.isEmpty() ->
+                first.copy(
+                    inserted = first.inserted + second.inserted,
+                    afterSelection = second.afterSelection,
+                    timestamp = second.timestamp,
+                )
+            // Course de suppression : retours arrière consécutifs.
+            else ->
+                first.copy(
+                    start = second.start,
+                    removed = second.removed + first.removed,
+                    afterSelection = second.afterSelection,
+                    timestamp = second.timestamp,
+                )
+        }
 
-    private fun applyForward(state: TextFieldValue, edit: Edit): TextFieldValue {
+    private fun applyForward(
+        state: TextFieldValue,
+        edit: Edit,
+    ): TextFieldValue {
         val text = state.text
         val from = edit.start.coerceIn(0, text.length)
         val to = (edit.start + edit.removed.length).coerceIn(from, text.length)
@@ -197,7 +214,10 @@ class UndoRedoManager(
         )
     }
 
-    private fun applyInverse(state: TextFieldValue, edit: Edit): TextFieldValue {
+    private fun applyInverse(
+        state: TextFieldValue,
+        edit: Edit,
+    ): TextFieldValue {
         val text = state.text
         val from = edit.start.coerceIn(0, text.length)
         val to = (edit.start + edit.inserted.length).coerceIn(from, text.length)

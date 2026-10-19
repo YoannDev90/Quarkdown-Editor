@@ -1,21 +1,23 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 
 /** Paires de fermeture, dont `{` des paramètres Quarkdown `.name{param}`. */
-private val CLOSING_BY_OPENING = mapOf(
-    '(' to ')',
-    '[' to ']',
-    '{' to '}',
-    '"' to '"',
-    '`' to '`',
-)
+private val CLOSING_BY_OPENING =
+    mapOf(
+        '(' to ')',
+        '[' to ']',
+        '{' to '}',
+        '"' to '"',
+        '`' to '`',
+    )
 
 /** Caractère d'ouverture correspondant à [char] (ex. `)` → `(`), ou null. */
-fun openingBracketFor(char: Char): Char? = CLOSING_BY_OPENING.entries
-    .firstOrNull { it.value == char && it.key != char }
-    ?.key
+fun openingBracketFor(char: Char): Char? =
+    CLOSING_BY_OPENING.entries
+        .firstOrNull { it.value == char && it.key != char }
+        ?.key
 
 /** Caractère de fermeture correspondant à [char] (ex. `(` → `)`), ou null. */
 fun closingBracketFor(char: Char): Char? = CLOSING_BY_OPENING[char]
@@ -26,7 +28,10 @@ fun closingBracketFor(char: Char): Char? = CLOSING_BY_OPENING[char]
  * aucune ajustement n'est nécessaire (caractère non ouvrant, paire déjà
  * présente devant le curseur, caractère échappé par `\`, sélection non vide).
  */
-fun applyAutoClose(previous: TextFieldValue, current: TextFieldValue): TextFieldValue? {
+fun applyAutoClose(
+    previous: TextFieldValue,
+    current: TextFieldValue,
+): TextFieldValue? {
     if (current.text.length != previous.text.length + 1) return null
     if (previous.selection.start != previous.selection.end) return null
 

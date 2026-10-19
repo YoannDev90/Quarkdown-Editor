@@ -7,14 +7,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.quarkdown.android.document.DocumentIntentBus
 import com.quarkdown.android.document.DocumentRepository
 import com.quarkdown.android.lsp.DocInstaller
 import com.quarkdown.android.lsp.DocumentNavigator
 import com.quarkdown.android.lsp.QdLanguageService
 import com.quarkdown.android.lsp.contentText
-import java.io.File
-import java.util.concurrent.TimeUnit
+import com.quarkdown.shared.document.DocumentIntentBus
+import com.quarkdown.shared.editor.insertedTrigger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +32,8 @@ import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DocumentSymbol
 import org.eclipse.lsp4j.Location
 import org.eclipse.lsp4j.Position
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 private const val TAG = "QdLspVm"
 
@@ -50,39 +51,35 @@ private const val START_MAX_ATTEMPTS = 4
 /** Délai de base du backoff de démarrage, multiplié par la tentative. */
 private const val START_RETRY_BASE_MS = 2_000L
 
-/** Déclencheurs déclarés par Quarkdown (`.`, `:`, `{`) + `[` du sous-plan. */
-private val TRIGGER_CHARS = charArrayOf('.', ':', '{', '[')
-
-/**
- * Une complétion se déclenche quand on vient d'insérer un caractère déclencheur.
- * Retourne le caractère inséré, ou null si l'édition n'est pas un déclencheur.
- */
-internal fun insertedTrigger(previous: String?, current: String): Char? {
-    if (previous == null || current.length != previous.length + 1) return null
-    if (!current.startsWith(previous)) return null
-    val inserted = current[previous.length]
-    return inserted.takeIf { it in TRIGGER_CHARS }
-}
-
 /** Liste de complétion à afficher, ancrée à l'offset curseur de la requête. */
-data class CompletionPopup(val items: List<CompletionItem>, val offset: Int)
+data class CompletionPopup(
+    val items: List<CompletionItem>,
+    val offset: Int,
+)
 
 /** Contenu `textDocument/hover` à afficher, ancré à l'offset curseur de la requête. */
-data class HoverPopup(val content: String, val offset: Int)
+data class HoverPopup(
+    val content: String,
+    val offset: Int,
+)
 
 /**
  * Cible de go-to-definition parmi plusieurs, avec un libellé prêt à afficher
  * (`Ligne N : aperçu`). [location] porte l'URI + la range LSP cible.
  */
-data class DefinitionChoice(val label: String, val location: Location)
+data class DefinitionChoice(
+    val label: String,
+    val location: Location,
+)
 
 /**
  * Orchestre le LSP embarqué : ouverture du document, `didChange` debouncé,
  * requêtes completion/hover/definition/symbols et état des diagnostics.
  */
 @OptIn(FlowPreview::class)
-class LspViewModel(private val application: Application) : AndroidViewModel(application) {
-
+class LspViewModel(
+    private val application: Application,
+) : AndroidViewModel(application) {
     private val documentFile: File = documentFileOf(application)
     private val documentRepository = DocumentRepository(application)
 
@@ -114,10 +111,11 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
     private var latestValue: TextFieldValue? = null
 
     /** Éditeur → pipeline débouncé (buffer 1 : on ne garde que la dernière valeur). */
-    private val edits = MutableSharedFlow<TextFieldValue>(
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
+    private val edits =
+        MutableSharedFlow<TextFieldValue>(
+            extraBufferCapacity = 1,
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        )
 
     private val _diagnostics = MutableStateFlow<List<Diagnostic>>(emptyList())
     val diagnostics: StateFlow<List<Diagnostic>> = _diagnostics.asStateFlow()
@@ -253,8 +251,7 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
     }
 
     /** Lecture synchrone du document courant (SAF `content://` ou `file://`). */
-    private fun readDiskText(uri: String): String? =
-        runCatching { documentRepository.readText(Uri.parse(uri)) }.getOrNull()
+    private fun readDiskText(uri: String): String? = runCatching { documentRepository.readText(Uri.parse(uri)) }.getOrNull()
 
     /** Appelé à chaque frappe / mouvement de curseur de l'éditeur. */
     fun onValueChanged(value: TextFieldValue) {
@@ -278,14 +275,16 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
         svc: QdLanguageService,
         text: String,
         position: Position,
-    ): String? = runCatching {
-        svc.hover(position.line, position.character)
-            .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            .contentText()
-    }.getOrElse {
-        if (it !is CancellationException) Log.d(TAG, "hover échoué", it)
-        null
-    }
+    ): String? =
+        runCatching {
+            svc
+                .hover(position.line, position.character)
+                .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .contentText()
+        }.getOrElse {
+            if (it !is CancellationException) Log.d(TAG, "hover échoué", it)
+            null
+        }
 
     fun dismissCompletions() {
         _completions.value = null
@@ -308,17 +307,19 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
         val text = resolveText().orEmpty()
         val svc = service
         if (svc != null) push(svc, text)
-        val serverLocations = if (svc == null) {
-            emptyList()
-        } else {
-            runCatching {
-                svc.definition(position.line, position.character)
-                    .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            }.getOrElse {
-                if (it !is CancellationException) Log.d(TAG, "definition échouée", it)
+        val serverLocations =
+            if (svc == null) {
                 emptyList()
+            } else {
+                runCatching {
+                    svc
+                        .definition(position.line, position.character)
+                        .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }.getOrElse {
+                    if (it !is CancellationException) Log.d(TAG, "definition échouée", it)
+                    emptyList()
+                }
             }
-        }
         val sameDocument = serverLocations.filter { it.uri == currentUri }
         if (sameDocument.isNotEmpty()) return sameDocument
         if (serverLocations.isNotEmpty()) {
@@ -334,16 +335,17 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
         val text = resolveText().orEmpty()
         val svc = service
         if (svc != null) push(svc, text)
-        val serverSymbols = if (svc == null) {
-            emptyList()
-        } else {
-            runCatching {
-                svc.documentSymbols().get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            }.getOrElse {
-                if (it !is CancellationException) Log.d(TAG, "documentSymbol échoué", it)
+        val serverSymbols =
+            if (svc == null) {
                 emptyList()
+            } else {
+                runCatching {
+                    svc.documentSymbols().get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }.getOrElse {
+                    if (it !is CancellationException) Log.d(TAG, "documentSymbol échoué", it)
+                    emptyList()
+                }
             }
-        }
         return serverSymbols.ifEmpty { DocumentNavigator.symbols(text) }
     }
 
@@ -357,8 +359,9 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
             when (locations.size) {
                 0 -> handleNoDefinition(value, position)
                 1 -> navigateTo(value.text, locations.first())
-                else -> _definitionChoices.value =
-                    locations.map { DefinitionChoice(definitionLabel(value.text, it), it) }
+                else ->
+                    _definitionChoices.value =
+                        locations.map { DefinitionChoice(definitionLabel(value.text, it), it) }
             }
         }
     }
@@ -368,7 +371,10 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
      * (doc hors document, non adressable comme Location), sa documentation
      * markdown est affichée via le hover comme feedback de navigation.
      */
-    private suspend fun handleNoDefinition(value: TextFieldValue, position: Position) {
+    private suspend fun handleNoDefinition(
+        value: TextFieldValue,
+        position: Position,
+    ) {
         val svc = service
         val documentation = if (svc != null) fetchHoverContent(svc, value.text, position) else null
         if (documentation != null) {
@@ -421,22 +427,37 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
     }
 
     /** Place le curseur à l'offset de démarrage de [location] (même document). */
-    private fun navigateTo(text: String, location: Location) {
+    private fun navigateTo(
+        text: String,
+        location: Location,
+    ) {
         val range = location.range ?: return
         navigateToOffset(text, QdLanguageService.offsetAt(text, range.start.line, range.start.character))
     }
 
-    private fun navigateToOffset(text: String, offset: Int) {
+    private fun navigateToOffset(
+        text: String,
+        offset: Int,
+    ) {
         _navigation.value = TextFieldValue(text = text, selection = TextRange(offset))
     }
 
     /** Libellé d'une cible de définition : `Ligne N : aperçu de la ligne`. */
-    private fun definitionLabel(text: String, location: Location): String {
+    private fun definitionLabel(
+        text: String,
+        location: Location,
+    ): String {
         val line = location.range?.start?.line ?: 0
-        val lineText = text.lineSequence().elementAtOrNull(line)?.trim().orEmpty()
-        val snippet = lineText.take(LABEL_SNIPPET_MAX).let {
-            if (lineText.length > LABEL_SNIPPET_MAX) "$it…" else it
-        }
+        val lineText =
+            text
+                .lineSequence()
+                .elementAtOrNull(line)
+                ?.trim()
+                .orEmpty()
+        val snippet =
+            lineText.take(LABEL_SNIPPET_MAX).let {
+                if (lineText.length > LABEL_SNIPPET_MAX) "$it…" else it
+            }
         return if (snippet.isEmpty()) "Ligne ${line + 1}" else "Ligne ${line + 1} : $snippet"
     }
 
@@ -444,7 +465,10 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
         _notice.value = null
     }
 
-    private suspend fun handleChange(svc: QdLanguageService, value: TextFieldValue) {
+    private suspend fun handleChange(
+        svc: QdLanguageService,
+        value: TextFieldValue,
+    ) {
         val text = value.text
         val previous = lastPushedText
         if (previous == text) return // seule la sélection a bougé
@@ -454,7 +478,10 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
         if (refresh) requestCompletion(svc, value)
     }
 
-    private suspend fun push(svc: QdLanguageService, text: String): Boolean {
+    private suspend fun push(
+        svc: QdLanguageService,
+        text: String,
+    ): Boolean {
         if (lastPushedText == text) return true
         return runCatching {
             svc.didChange(text) // 1er appel → didOpen côté serveur
@@ -466,15 +493,20 @@ class LspViewModel(private val application: Application) : AndroidViewModel(appl
         }
     }
 
-    private suspend fun requestCompletion(svc: QdLanguageService, value: TextFieldValue) {
+    private suspend fun requestCompletion(
+        svc: QdLanguageService,
+        value: TextFieldValue,
+    ) {
         val position = QdLanguageService.positionAt(value.text, value.selection.end)
-        val items = runCatching {
-            svc.completion(position.line, position.character)
-                .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-        }.getOrElse {
-            if (it !is CancellationException) Log.d(TAG, "completion échouée", it)
-            null
-        }
+        val items =
+            runCatching {
+                svc
+                    .completion(position.line, position.character)
+                    .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            }.getOrElse {
+                if (it !is CancellationException) Log.d(TAG, "completion échouée", it)
+                null
+            }
         _completions.value = items?.takeIf { it.isNotEmpty() }?.let { CompletionPopup(it, value.selection.end) }
     }
 

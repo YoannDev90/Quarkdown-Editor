@@ -1,5 +1,6 @@
-package com.quarkdown.android.document
+package com.quarkdown.shared.document
 
+import com.quarkdown.shared.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,7 +11,7 @@ import org.junit.Test
  * clés lues, alias `tab_width`, commentaires, entrée corrompue, puis
  * application au texte sauvegardé (trim trailing / ligne finale).
  */
-class EditorConfigTest {
+class EditorConfigTest : QuarkdownTest() {
     @Test
     fun `section globale s applique a tous les fichiers`() {
         val prefs = EditorConfig.parse("[*]\nindent_size = 2\n", "note.qd")

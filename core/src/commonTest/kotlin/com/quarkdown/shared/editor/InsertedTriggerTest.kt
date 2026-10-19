@@ -1,12 +1,12 @@
-package com.quarkdown.android.ui.editor
+package com.quarkdown.shared.editor
 
+import com.quarkdown.shared.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Tests du déclencheur de complétion (caractères `.`, `:`, `{`, `[`). */
-class InsertedTriggerTest {
-
+class InsertedTriggerTest : QuarkdownTest() {
     @Test
     fun `point inséré déclenche la complétion`() {
         assertEquals('.', insertedTrigger("", "."))

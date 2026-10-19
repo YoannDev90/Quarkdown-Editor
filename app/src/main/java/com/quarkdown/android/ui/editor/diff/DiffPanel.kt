@@ -28,6 +28,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.quarkdown.shared.diff.DiffLine
+import com.quarkdown.shared.diff.MAX_DIFF_LINES
+import com.quarkdown.shared.diff.diffLines
 
 /**
  * Hauteur maximale du panneau : la fenêtre [Dialog] borne déjà l'affichage,

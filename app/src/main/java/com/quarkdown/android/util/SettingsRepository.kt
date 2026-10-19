@@ -10,35 +10,17 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import java.util.UUID
+import com.quarkdown.shared.settings.AppSettings
+import com.quarkdown.shared.settings.RecentDocument
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-data class RecentDocument(
-    val id: String,
-    val name: String,
-    val lastOpened: Long,
-    val uri: String? = null, // null = document interne
-)
-
-data class AppSettings(
-    val editorFontSize: Float = 14f,
-    val previewDebounceMs: Long = 500L,
-    val useDynamicColor: Boolean = true,
-    val editorWordWrap: Boolean = true,
-    val autoCloseBrackets: Boolean = true,
-    val autoIndent: Boolean = true,
-    val minimap: Boolean = false,
-    /** [SettingsRepository.THEME_PRESET_DEFAULT] ou [SettingsRepository.THEME_PRESET_CUSTOM]. */
-    val themePreset: String = SettingsRepository.THEME_PRESET_DEFAULT,
-    /** Thème custom importé, au format JSON brut du fichier source (null si aucun). */
-    val customThemeJson: String? = null,
-)
-
-class SettingsRepository(private val dataStore: DataStore<Preferences>) {
-
+class SettingsRepository(
+    private val dataStore: DataStore<Preferences>,
+) {
     constructor(context: Context) : this(context.dataStore)
 
     companion object {
@@ -54,19 +36,19 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val KEY_RECENT_DOCS = stringSetPreferencesKey("recent_documents")
 
         /** Taille de police par défaut de l'éditeur. */
-        const val DEFAULT_FONT_SIZE = 14f
+        const val DEFAULT_FONT_SIZE = AppSettings.DEFAULT_FONT_SIZE
 
         /** Debounce par défaut de la preview, en millisecondes. */
-        const val DEFAULT_PREVIEW_DEBOUNCE_MS = 500L
+        const val DEFAULT_PREVIEW_DEBOUNCE_MS = AppSettings.DEFAULT_PREVIEW_DEBOUNCE_MS
 
         /** Nombre maximal de documents récents conservés. */
         const val MAX_RECENT_DOCUMENTS = 20
 
         /** Preset de thème par défaut (palettes intégrées à l'application). */
-        const val THEME_PRESET_DEFAULT = "default"
+        const val THEME_PRESET_DEFAULT = AppSettings.THEME_PRESET_DEFAULT
 
         /** Preset de thème utilisateur (JSON importé depuis les réglages). */
-        const val THEME_PRESET_CUSTOM = "custom"
+        const val THEME_PRESET_CUSTOM = AppSettings.THEME_PRESET_CUSTOM
 
         @Volatile
         private var instance: SettingsRepository? = null
@@ -82,21 +64,23 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
             }
     }
 
-    val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
-        AppSettings(
-            editorFontSize = prefs[KEY_FONT_SIZE] ?: DEFAULT_FONT_SIZE,
-            previewDebounceMs = prefs[KEY_PREVIEW_DEBOUNCE] ?: DEFAULT_PREVIEW_DEBOUNCE_MS,
-            useDynamicColor = prefs[KEY_DYNAMIC_COLOR]?.toBoolean() ?: true,
-            editorWordWrap = prefs[KEY_WORD_WRAP] ?: true,
-            autoCloseBrackets = prefs[KEY_AUTO_CLOSE] ?: true,
-            autoIndent = prefs[KEY_AUTO_INDENT] ?: true,
-            minimap = prefs[KEY_MINIMAP] ?: false,
-            themePreset = prefs[KEY_THEME_PRESET]
-                ?.takeIf { it == THEME_PRESET_DEFAULT || it == THEME_PRESET_CUSTOM }
-                ?: THEME_PRESET_DEFAULT,
-            customThemeJson = prefs[KEY_CUSTOM_THEME]?.takeIf { it.isNotBlank() },
-        )
-    }
+    val settings: Flow<AppSettings> =
+        dataStore.data.map { prefs ->
+            AppSettings(
+                editorFontSize = prefs[KEY_FONT_SIZE] ?: DEFAULT_FONT_SIZE,
+                previewDebounceMs = prefs[KEY_PREVIEW_DEBOUNCE] ?: DEFAULT_PREVIEW_DEBOUNCE_MS,
+                useDynamicColor = prefs[KEY_DYNAMIC_COLOR]?.toBoolean() ?: true,
+                editorWordWrap = prefs[KEY_WORD_WRAP] ?: true,
+                autoCloseBrackets = prefs[KEY_AUTO_CLOSE] ?: true,
+                autoIndent = prefs[KEY_AUTO_INDENT] ?: true,
+                minimap = prefs[KEY_MINIMAP] ?: false,
+                themePreset =
+                    prefs[KEY_THEME_PRESET]
+                        ?.takeIf { it == THEME_PRESET_DEFAULT || it == THEME_PRESET_CUSTOM }
+                        ?: THEME_PRESET_DEFAULT,
+                customThemeJson = prefs[KEY_CUSTOM_THEME]?.takeIf { it.isNotBlank() },
+            )
+        }
 
     /** Taille de police de l'éditeur, en sp. */
     val editorFontSize: Flow<Float> = settings.map { it.editorFontSize }
@@ -125,12 +109,13 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     /** JSON du thème custom importé, ou null si aucun (ou purge). */
     val customTheme: Flow<String?> = settings.map { it.customThemeJson }
 
-    val recentDocuments: Flow<List<RecentDocument>> = dataStore.data.map { prefs ->
-        prefs[KEY_RECENT_DOCS]
-            ?.map { parseRecentDoc(it) }
-            ?.sortedByDescending { it.lastOpened }
-            ?: emptyList()
-    }
+    val recentDocuments: Flow<List<RecentDocument>> =
+        dataStore.data.map { prefs ->
+            prefs[KEY_RECENT_DOCS]
+                ?.map { parseRecentDoc(it) }
+                ?.sortedByDescending { it.lastOpened }
+                ?: emptyList()
+        }
 
     suspend fun setEditorFontSize(size: Float) {
         dataStore.edit { it[KEY_FONT_SIZE] = size }
@@ -202,7 +187,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         setCustomTheme(snapshot.customThemeJson)
     }
 
-    suspend fun addRecentDocument(name: String, uri: String? = null) {
+    suspend fun addRecentDocument(
+        name: String,
+        uri: String? = null,
+    ) {
         dataStore.edit { prefs ->
             val current = prefs[KEY_RECENT_DOCS]?.map { parseRecentDoc(it) }?.toMutableList() ?: mutableListOf()
             // Remove existing with same name/uri

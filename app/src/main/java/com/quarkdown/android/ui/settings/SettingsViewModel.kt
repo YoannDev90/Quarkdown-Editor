@@ -4,10 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.quarkdown.android.ui.theme.CustomTheme
-import com.quarkdown.android.util.AppSettings
 import com.quarkdown.android.util.SettingsImportException
 import com.quarkdown.android.util.SettingsRepository
 import com.quarkdown.android.util.SettingsSnapshot
+import com.quarkdown.shared.settings.AppSettings
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -29,17 +29,17 @@ class SettingsViewModel internal constructor(
     application: Application,
     private val repository: SettingsRepository,
 ) : AndroidViewModel(application) {
-
     constructor(application: Application) : this(
         application,
         SettingsRepository.getInstance(application),
     )
 
-    val settings: StateFlow<AppSettings> = repository.settings.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = AppSettings(),
-    )
+    val settings: StateFlow<AppSettings> =
+        repository.settings.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = AppSettings(),
+        )
 
     /** Taille de police de l'éditeur, en sp. */
     fun setFontSize(sp: Int) {
@@ -97,8 +97,7 @@ class SettingsViewModel internal constructor(
      * lu dans le dépôt (source de vérité, indépendamment de l'abonnement UI).
      * Les documents récents en sont volontairement exclus (donnée d'usage).
      */
-    suspend fun exportSettingsJson(): String =
-        SettingsSnapshot.from(repository.settings.first()).toJson()
+    suspend fun exportSettingsJson(): String = SettingsSnapshot.from(repository.settings.first()).toJson()
 
     /**
      * Restaure un instantané exporté, valeur par valeur, via les setters du

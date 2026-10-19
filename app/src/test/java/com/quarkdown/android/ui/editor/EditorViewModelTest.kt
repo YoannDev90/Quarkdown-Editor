@@ -6,8 +6,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.quarkdown.android.QuarkdownTest
-import com.quarkdown.android.document.DocumentIntentBus
 import com.quarkdown.android.document.documentDataStore
+import com.quarkdown.shared.document.DocumentIntentBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first

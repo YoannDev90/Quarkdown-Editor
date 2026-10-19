@@ -1,5 +1,6 @@
 package com.quarkdown.android.util
 
+import com.quarkdown.shared.settings.AppSettings
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -43,20 +44,21 @@ data class SettingsSnapshot(
     val themePreset: String = SettingsRepository.THEME_PRESET_DEFAULT,
     val customThemeJson: String? = null,
 ) {
-
     /** Sérialise l'instantané au format JSON (la clé `customThemeJson` est omise si absente). */
-    fun toJson(): String = JSONObject().apply {
-        put(KEY_VERSION, version)
-        put(KEY_FONT_SIZE, fontSize.toDouble())
-        put(KEY_PREVIEW_DEBOUNCE, previewDebounceMs)
-        put(KEY_DYNAMIC_COLOR, dynamicColor)
-        put(KEY_WORD_WRAP, wordWrap)
-        put(KEY_AUTO_CLOSE, autoClose)
-        put(KEY_AUTO_INDENT, autoIndent)
-        put(KEY_MINIMAP, minimap)
-        put(KEY_THEME_PRESET, themePreset)
-        customThemeJson?.let { put(KEY_CUSTOM_THEME, it) }
-    }.toString()
+    fun toJson(): String =
+        JSONObject()
+            .apply {
+                put(KEY_VERSION, version)
+                put(KEY_FONT_SIZE, fontSize.toDouble())
+                put(KEY_PREVIEW_DEBOUNCE, previewDebounceMs)
+                put(KEY_DYNAMIC_COLOR, dynamicColor)
+                put(KEY_WORD_WRAP, wordWrap)
+                put(KEY_AUTO_CLOSE, autoClose)
+                put(KEY_AUTO_INDENT, autoIndent)
+                put(KEY_MINIMAP, minimap)
+                put(KEY_THEME_PRESET, themePreset)
+                customThemeJson?.let { put(KEY_CUSTOM_THEME, it) }
+            }.toString()
 
     companion object {
         /** Version du format de snapshot supportée à l'export comme à l'import. */
@@ -86,17 +88,18 @@ data class SettingsSnapshot(
         private const val KEY_CUSTOM_THEME = "customThemeJson"
 
         /** Construit un instantané à partir de l'état courant des réglages. */
-        fun from(settings: AppSettings): SettingsSnapshot = SettingsSnapshot(
-            fontSize = settings.editorFontSize,
-            previewDebounceMs = settings.previewDebounceMs,
-            dynamicColor = settings.useDynamicColor,
-            wordWrap = settings.editorWordWrap,
-            autoClose = settings.autoCloseBrackets,
-            autoIndent = settings.autoIndent,
-            minimap = settings.minimap,
-            themePreset = settings.themePreset,
-            customThemeJson = settings.customThemeJson,
-        )
+        fun from(settings: AppSettings): SettingsSnapshot =
+            SettingsSnapshot(
+                fontSize = settings.editorFontSize,
+                previewDebounceMs = settings.previewDebounceMs,
+                dynamicColor = settings.useDynamicColor,
+                wordWrap = settings.editorWordWrap,
+                autoClose = settings.autoCloseBrackets,
+                autoIndent = settings.autoIndent,
+                minimap = settings.minimap,
+                themePreset = settings.themePreset,
+                customThemeJson = settings.customThemeJson,
+            )
 
         /**
          * Parse un instantané depuis du JSON.
@@ -105,32 +108,38 @@ data class SettingsSnapshot(
          * version déclarée n'est pas supportée.
          */
         fun fromJson(json: String): SettingsSnapshot {
-            val root = try {
-                JSONObject(json)
-            } catch (e: JSONException) {
-                throw SettingsImportException("Fichier de réglages illisible (JSON invalide)", e)
-            }
+            val root =
+                try {
+                    JSONObject(json)
+                } catch (e: JSONException) {
+                    throw SettingsImportException("Fichier de réglages illisible (JSON invalide)", e)
+                }
 
             val version = root.optInt(KEY_VERSION, CURRENT_VERSION)
             if (version < 1 || version > CURRENT_VERSION) {
                 throw SettingsImportException("Version de sauvegarde non prise en charge ($version)")
             }
 
-            val fontSize = root.optDouble(KEY_FONT_SIZE, SettingsRepository.DEFAULT_FONT_SIZE.toDouble())
-                .toFloat()
-                .coerceIn(FONT_SIZE_MIN, FONT_SIZE_MAX)
-            val debounce = root.optLong(KEY_PREVIEW_DEBOUNCE, SettingsRepository.DEFAULT_PREVIEW_DEBOUNCE_MS)
-                .coerceIn(DEBOUNCE_MIN_MS, DEBOUNCE_MAX_MS)
+            val fontSize =
+                root
+                    .optDouble(KEY_FONT_SIZE, SettingsRepository.DEFAULT_FONT_SIZE.toDouble())
+                    .toFloat()
+                    .coerceIn(FONT_SIZE_MIN, FONT_SIZE_MAX)
+            val debounce =
+                root
+                    .optLong(KEY_PREVIEW_DEBOUNCE, SettingsRepository.DEFAULT_PREVIEW_DEBOUNCE_MS)
+                    .coerceIn(DEBOUNCE_MIN_MS, DEBOUNCE_MAX_MS)
             val customThemeJson = root.optString(KEY_CUSTOM_THEME, "").takeIf { it.isNotBlank() }
             val declaredPreset = root.optString(KEY_THEME_PRESET, SettingsRepository.THEME_PRESET_DEFAULT)
-            val themePreset = when {
-                declaredPreset == SettingsRepository.THEME_PRESET_CUSTOM &&
-                    customThemeJson != null -> SettingsRepository.THEME_PRESET_CUSTOM
-                declaredPreset == SettingsRepository.THEME_PRESET_DEFAULT ->
-                    SettingsRepository.THEME_PRESET_DEFAULT
-                // Preset inconnu, ou custom orphelin sans thème importé.
-                else -> SettingsRepository.THEME_PRESET_DEFAULT
-            }
+            val themePreset =
+                when {
+                    declaredPreset == SettingsRepository.THEME_PRESET_CUSTOM &&
+                        customThemeJson != null -> SettingsRepository.THEME_PRESET_CUSTOM
+                    declaredPreset == SettingsRepository.THEME_PRESET_DEFAULT ->
+                        SettingsRepository.THEME_PRESET_DEFAULT
+                    // Preset inconnu, ou custom orphelin sans thème importé.
+                    else -> SettingsRepository.THEME_PRESET_DEFAULT
+                }
 
             return SettingsSnapshot(
                 version = CURRENT_VERSION,

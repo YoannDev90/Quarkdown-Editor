@@ -1,4 +1,4 @@
-package com.quarkdown.android.ui.editor.diff
+package com.quarkdown.shared.diff
 
 /**
  * Une ligne du diff buffer ↔ sauvegarde, côté par côté.

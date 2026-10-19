@@ -6,9 +6,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.quarkdown.android.document.DocumentIntentBus
 import com.quarkdown.android.ui.QuarkdownApp
 import com.quarkdown.android.ui.theme.QuarkdownTheme
+import com.quarkdown.shared.document.DocumentIntentBus
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

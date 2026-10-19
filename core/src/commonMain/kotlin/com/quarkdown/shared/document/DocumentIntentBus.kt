@@ -1,4 +1,4 @@
-package com.quarkdown.android.document
+package com.quarkdown.shared.document
 
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow

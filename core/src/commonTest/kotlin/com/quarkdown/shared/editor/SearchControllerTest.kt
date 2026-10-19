@@ -1,5 +1,6 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
+import com.quarkdown.shared.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,8 +9,7 @@ import org.junit.Before
 import org.junit.Test
 
 /** Tests du contrôleur de recherche/remplacement : casse, regex, navigation. */
-class SearchControllerTest {
-
+class SearchControllerTest : QuarkdownTest() {
     private lateinit var controller: SearchController
 
     @Before
@@ -184,7 +184,10 @@ class SearchControllerTest {
         controller.setUseRegex(true, "a(b")
         controller.setQuery("(", "a(b")
 
-        assertTrue(controller.state.value.matches.isEmpty())
+        assertTrue(
+            controller.state.value.matches
+                .isEmpty(),
+        )
         assertEquals(-1, controller.state.value.currentIndex)
     }
 

@@ -1,4 +1,4 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -33,7 +33,10 @@ private val EMPTY_MARKER = Regex("""^(\d+[.)]|[-*+]|>)(\s+\[[ xX]\])?\s*$""")
  *   (la liste s'arrête) ;
  * - ligne vide → simple retour à la ligne, indentation seule.
  */
-fun computeNewLine(text: String, cursorPos: Int): String {
+fun computeNewLine(
+    text: String,
+    cursorPos: Int,
+): String {
     val pos = cursorPos.coerceIn(0, text.length)
     val lineStart = text.lastIndexOf('\n', pos - 1) + 1
     val lineBefore = text.substring(lineStart, pos)
@@ -45,7 +48,10 @@ fun computeNewLine(text: String, cursorPos: Int): String {
  * [computeNewLine] : retourne la valeur corrigée (texte + curseur), ou null
  * si l'édition n'est pas une simple touche Entrée (rien à ajuster).
  */
-fun applyAutoIndent(previous: TextFieldValue, current: TextFieldValue): TextFieldValue? {
+fun applyAutoIndent(
+    previous: TextFieldValue,
+    current: TextFieldValue,
+): TextFieldValue? {
     if (current.text.length != previous.text.length + 1) return null
     val cursor = current.selection.end
     if (cursor <= 0 || cursor > current.text.length) return null

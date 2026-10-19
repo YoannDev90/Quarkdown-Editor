@@ -60,7 +60,6 @@ import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.quarkdown.android.document.DocTab
 import com.quarkdown.android.preview.PreviewScreen
 import com.quarkdown.android.preview.PreviewScrollMemory
 import com.quarkdown.android.preview.PreviewViewModel
@@ -71,6 +70,7 @@ import com.quarkdown.android.ui.editor.REGRANT_ERROR_MESSAGE
 import com.quarkdown.android.ui.files.RecentsOverlay
 import com.quarkdown.android.ui.files.TreeOverlay
 import com.quarkdown.android.ui.settings.SettingsScreen
+import com.quarkdown.shared.document.DocTab
 
 /**
  * Racine de l'application : bascule éditeur <-> preview, onglets, arbre SAF.

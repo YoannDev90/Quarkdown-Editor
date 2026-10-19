@@ -1,5 +1,6 @@
-package com.quarkdown.android.document
+package com.quarkdown.shared.document
 
+import com.quarkdown.shared.QuarkdownTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -12,7 +13,7 @@ import org.junit.Test
  * Tests de [DocumentIntentBus] : offer, reset, replay behavior.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class DocumentIntentBusTest {
+class DocumentIntentBusTest : QuarkdownTest() {
     @Before
     fun resetBus() {
         DocumentIntentBus.reset()

@@ -1,4 +1,4 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,11 +31,13 @@ data class SearchState(
  * remplacement, longueur variable en mode regex) sont conservées en interne.
  */
 class SearchController {
-
     private val _state = MutableStateFlow(SearchState())
     val state: StateFlow<SearchState> = _state.asStateFlow()
 
-    fun setQuery(query: String, text: String) {
+    fun setQuery(
+        query: String,
+        text: String,
+    ) {
         _state.value = _state.value.copy(query = query)
         refresh(text, resetIndex = true)
     }
@@ -44,12 +46,18 @@ class SearchController {
         _state.value = _state.value.copy(replaceText = replaceText)
     }
 
-    fun setCaseSensitive(enabled: Boolean, text: String) {
+    fun setCaseSensitive(
+        enabled: Boolean,
+        text: String,
+    ) {
         _state.value = _state.value.copy(caseSensitive = enabled)
         refresh(text, resetIndex = true)
     }
 
-    fun setUseRegex(enabled: Boolean, text: String) {
+    fun setUseRegex(
+        enabled: Boolean,
+        text: String,
+    ) {
         _state.value = _state.value.copy(useRegex = enabled)
         refresh(text, resetIndex = true)
     }
@@ -77,15 +85,17 @@ class SearchController {
     fun currentOffset(): Int? = _state.value.matches.getOrNull(_state.value.currentIndex)
 
     /** Longueur de la correspondance courante (0 si aucune). */
-    fun currentMatchLength(): Int =
-        _state.value.matchLengths.getOrNull(_state.value.currentIndex) ?: 0
+    fun currentMatchLength(): Int = _state.value.matchLengths.getOrNull(_state.value.currentIndex) ?: 0
 
     /**
      * Remplace la correspondance courante de [text] par [replacement] et
      * recalcule les correspondances ; retourne le texte mis à jour (inchangé
      * s'il n'y a aucune correspondance courante).
      */
-    fun replaceCurrent(text: String, replacement: String = _state.value.replaceText): String {
+    fun replaceCurrent(
+        text: String,
+        replacement: String = _state.value.replaceText,
+    ): String {
         val state = _state.value
         val found = matchesFor(text)
         if (found.isEmpty()) return text
@@ -100,15 +110,19 @@ class SearchController {
      * retourne le texte mis à jour. En mode regex, [replacement] peut
      * référencer des groupes (`$1`, `$2`, …).
      */
-    fun replaceAll(text: String, replacement: String = _state.value.replaceText): String {
+    fun replaceAll(
+        text: String,
+        replacement: String = _state.value.replaceText,
+    ): String {
         val state = _state.value
         val found = matchesFor(text)
         if (found.isEmpty()) return text
-        val updated = if (state.useRegex) {
-            buildRegex(state)?.replace(text, replacement) ?: return text
-        } else {
-            replaceAllLiteral(text, found, replacement)
-        }
+        val updated =
+            if (state.useRegex) {
+                buildRegex(state)?.replace(text, replacement) ?: return text
+            } else {
+                replaceAllLiteral(text, found, replacement)
+            }
         refresh(updated, resetIndex = true)
         return updated
     }
@@ -125,16 +139,20 @@ class SearchController {
         _state.value = state.copy(currentIndex = (state.currentIndex + delta + size) % size)
     }
 
-    private fun refresh(text: String, resetIndex: Boolean): List<Int> {
+    private fun refresh(
+        text: String,
+        resetIndex: Boolean,
+    ): List<Int> {
         val state = _state.value
         val found = matchesFor(text)
         val matches = found.map { it.first }
         val lengths = found.map { it.last - it.first + 1 }
-        val index = when {
-            matches.isEmpty() -> -1
-            resetIndex -> 0
-            else -> state.currentIndex.coerceIn(0, matches.lastIndex)
-        }
+        val index =
+            when {
+                matches.isEmpty() -> -1
+                resetIndex -> 0
+                else -> state.currentIndex.coerceIn(0, matches.lastIndex)
+            }
         _state.value = state.copy(matches = matches, matchLengths = lengths, currentIndex = index)
         return matches
     }
@@ -150,11 +168,12 @@ class SearchController {
         val query = state.query
         if (query.isEmpty()) return null
         val pattern = if (state.useRegex) query else Regex.escape(query)
-        val options = if (state.caseSensitive) {
-            emptySet()
-        } else {
-            setOf(RegexOption.IGNORE_CASE)
-        }
+        val options =
+            if (state.caseSensitive) {
+                emptySet()
+            } else {
+                setOf(RegexOption.IGNORE_CASE)
+            }
         return runCatching { Regex(pattern, options) }.getOrNull()
     }
 
@@ -174,7 +193,11 @@ class SearchController {
         return text.substring(0, range.first) + regex.replaceFirst(tail, replacement)
     }
 
-    private fun replaceAllLiteral(text: String, ranges: List<IntRange>, replacement: String): String {
+    private fun replaceAllLiteral(
+        text: String,
+        ranges: List<IntRange>,
+        replacement: String,
+    ): String {
         val builder = StringBuilder(text.length)
         var cursor = 0
         for (range in ranges) {

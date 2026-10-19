@@ -1,20 +1,17 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.quarkdown.shared.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
  * Tests de l'auto-indent : copie d'indentation, continuation de puce et de
  * blockquote Quarkdown, arrêt de liste sur marqueur vide.
  */
-@RunWith(RobolectricTestRunner::class)
-class AutoIndentTest {
-
+class AutoIndentTest : QuarkdownTest() {
     @Test
     fun `computeNewLine - copie l'indentation espaces`() {
         assertEquals("\n    ", computeNewLine("    hello", 9))

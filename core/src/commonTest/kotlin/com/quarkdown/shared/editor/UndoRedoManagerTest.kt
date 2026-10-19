@@ -1,29 +1,27 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.quarkdown.shared.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
  * Tests de l'historique d'éditions à snapshots différentiels :
  * undo/redo, coalescence des frappes, plafond, redons invalidés.
  */
-@RunWith(RobolectricTestRunner::class)
-class UndoRedoManagerTest {
-
+class UndoRedoManagerTest : QuarkdownTest() {
     private var time = 0L
 
-    private fun manager(maxEntries: Int = 100) =
-        UndoRedoManager(maxEntries = maxEntries, now = { time })
+    private fun manager(maxEntries: Int = 100) = UndoRedoManager(maxEntries = maxEntries, now = { time })
 
-    private fun value(text: String, cursor: Int = text.length) =
-        TextFieldValue(text, TextRange(cursor))
+    private fun value(
+        text: String,
+        cursor: Int = text.length,
+    ) = TextFieldValue(text, TextRange(cursor))
 
     @Test
     fun `recordState - le premier état ne rend pas l'undo possible`() {

@@ -16,28 +16,30 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.quarkdown.android.util.AppSettings
 import com.quarkdown.android.util.SettingsRepository
+import com.quarkdown.shared.settings.AppSettings
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF3D5A80),
-    onPrimary = Color.White,
-    secondary = Color(0xFF98C1D9),
-    background = Color(0xFFF7F9FC),
-    surface = Color.White,
-    onBackground = Color(0xFF1B2733),
-    onSurface = Color(0xFF1B2733),
-)
+private val LightColors =
+    lightColorScheme(
+        primary = Color(0xFF3D5A80),
+        onPrimary = Color.White,
+        secondary = Color(0xFF98C1D9),
+        background = Color(0xFFF7F9FC),
+        surface = Color.White,
+        onBackground = Color(0xFF1B2733),
+        onSurface = Color(0xFF1B2733),
+    )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF98C1D9),
-    onPrimary = Color(0xFF1B2733),
-    secondary = Color(0xFF3D5A80),
-    background = Color(0xFF1B2733),
-    surface = Color(0xFF243447),
-    onBackground = Color(0xFFE0E6ED),
-    onSurface = Color(0xFFE0E6ED),
-)
+private val DarkColors =
+    darkColorScheme(
+        primary = Color(0xFF98C1D9),
+        onPrimary = Color(0xFF1B2733),
+        secondary = Color(0xFF3D5A80),
+        background = Color(0xFF1B2733),
+        surface = Color(0xFF243447),
+        onBackground = Color(0xFFE0E6ED),
+        onSurface = Color(0xFFE0E6ED),
+    )
 
 /**
  * Thème de l'application.
@@ -70,27 +72,29 @@ fun QuarkdownTheme(
     )
 
     val useDynamicColor = dynamicColor ?: settings.useDynamicColor
-    val colorScheme = when {
-        settings.themePreset == SettingsRepository.THEME_PRESET_CUSTOM -> {
-            val custom = remember(settings.customThemeJson) {
-                settings.customThemeJson?.let(CustomTheme::fromJsonOrNull)
-            }
-            when {
-                custom != null && darkTheme -> custom.toDarkScheme(DarkColors)
-                custom != null -> custom.toLightScheme(LightColors)
-                useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                    if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val colorScheme =
+        when {
+            settings.themePreset == SettingsRepository.THEME_PRESET_CUSTOM -> {
+                val custom =
+                    remember(settings.customThemeJson) {
+                        settings.customThemeJson?.let(CustomTheme::fromJsonOrNull)
+                    }
+                when {
+                    custom != null && darkTheme -> custom.toDarkScheme(DarkColors)
+                    custom != null -> custom.toLightScheme(LightColors)
+                    useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                    }
+                    darkTheme -> DarkColors
+                    else -> LightColors
                 }
-                darkTheme -> DarkColors
-                else -> LightColors
             }
+            useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
+            darkTheme -> DarkColors
+            else -> LightColors
         }
-        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColors
-        else -> LightColors
-    }
 
     CompositionLocalProvider(
         LocalEditorFontSize provides settings.editorFontSize.sp,
@@ -111,12 +115,16 @@ fun QuarkdownTheme(
  * pour les variantes claire puis sombre. [custom] null (ou sans rôle renseigné)
  * → palette built-in correspondante.
  */
-internal fun themeSwatches(custom: CustomTheme?, dark: Boolean): List<Color> {
-    val scheme = when {
-        custom != null && dark -> custom.toDarkScheme(DarkColors)
-        custom != null -> custom.toLightScheme(LightColors)
-        dark -> DarkColors
-        else -> LightColors
-    }
+internal fun themeSwatches(
+    custom: CustomTheme?,
+    dark: Boolean,
+): List<Color> {
+    val scheme =
+        when {
+            custom != null && dark -> custom.toDarkScheme(DarkColors)
+            custom != null -> custom.toLightScheme(LightColors)
+            dark -> DarkColors
+            else -> LightColors
+        }
     return listOf(scheme.primary, scheme.secondary, scheme.surface, scheme.background, scheme.error)
 }

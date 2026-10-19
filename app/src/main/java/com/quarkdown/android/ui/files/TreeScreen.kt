@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.quarkdown.shared.files.TreeCrumb
+import com.quarkdown.shared.files.TreeEntry
 
 /**
  * Overlay plein écran de navigation dans un arbre SAF.

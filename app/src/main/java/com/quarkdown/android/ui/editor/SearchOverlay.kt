@@ -36,8 +36,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.quarkdown.android.ui.editor.core.SearchController
-import com.quarkdown.android.ui.editor.core.SearchState
+import com.quarkdown.shared.editor.SearchController
+import com.quarkdown.shared.editor.SearchState
 
 /**
  * Barre de recherche/remplacement (style VS Code mobile) :
@@ -102,11 +102,12 @@ fun SearchOverlay(
                                 text = "Aa",
                                 modifier = Modifier.semantics { contentDescription = "Sensible à la casse" },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (state.caseSensitive) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                color =
+                                    if (state.caseSensitive) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                             )
                         }
                         TextButton(onClick = { controller.setUseRegex(!state.useRegex, value.text) }) {
@@ -114,11 +115,12 @@ fun SearchOverlay(
                                 text = ".*",
                                 modifier = Modifier.semantics { contentDescription = "Expressions régulières" },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (state.useRegex) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                                color =
+                                    if (state.useRegex) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
                             )
                         }
                         IconButton(onClick = onClose) {
@@ -178,11 +180,12 @@ private fun replaceCurrent(
     onValueChange(TextFieldValue(updated, selection = TextRange(caret)))
 }
 
-private fun counterLabel(state: SearchState): String = when {
-    state.query.isEmpty() -> ""
-    state.matches.isEmpty() -> "0/0"
-    else -> "${state.currentIndex + 1}/${state.matches.size}"
-}
+private fun counterLabel(state: SearchState): String =
+    when {
+        state.query.isEmpty() -> ""
+        state.matches.isEmpty() -> "0/0"
+        else -> "${state.currentIndex + 1}/${state.matches.size}"
+    }
 
 /** Champ de recherche simple (fond transparent, monospace) + zone d'actions. */
 @Composable
@@ -203,21 +206,23 @@ private fun SearchFieldRow(
                 Text(
                     text = placeholder,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    style = TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 14.sp,
-                    ),
+                    style =
+                        TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 14.sp,
+                        ),
                 )
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = TextStyle(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                ),
+                textStyle =
+                    TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -240,7 +245,6 @@ class SearchHighlightTransformation(
     private val currentIndex: Int,
     private val colors: ColorScheme,
 ) : VisualTransformation {
-
     override fun filter(text: AnnotatedString): TransformedText {
         if (matches.isEmpty()) {
             return TransformedText(text, OffsetMapping.Identity)

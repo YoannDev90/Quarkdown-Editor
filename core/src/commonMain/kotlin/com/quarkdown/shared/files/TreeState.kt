@@ -1,4 +1,4 @@
-package com.quarkdown.android.ui.files
+package com.quarkdown.shared.files
 
 /** Entrée d'un répertoire SAF affiché dans l'arbre. */
 data class TreeEntry(

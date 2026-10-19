@@ -1,4 +1,4 @@
-package com.quarkdown.android.document
+package com.quarkdown.shared.document
 
 /**
  * Métadonnées d'un onglet ouvert (documents multiples).

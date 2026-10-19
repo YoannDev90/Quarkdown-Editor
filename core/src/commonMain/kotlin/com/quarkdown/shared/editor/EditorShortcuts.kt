@@ -1,4 +1,4 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key

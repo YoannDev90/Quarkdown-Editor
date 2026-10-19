@@ -1,9 +1,7 @@
-package com.quarkdown.android.document
+package com.quarkdown.shared.document
 
-import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
 import java.io.File
+import java.io.InputStream
 
 /**
  * Préférences d'éditeur résolues depuis un fichier `.editorconfig`.
@@ -46,18 +44,16 @@ fun String.applyEditorConfig(prefs: EditorConfigPrefs): String {
  * `tab_width`, `trim_trailing_whitespace`, `insert_final_newline`, commentaires
  * `#` et `;`, clés inconnues ignorées, entrée corrompue = défauts.
  *
- * Résolution du répertoire :
- * - `file://` → répertoire parent ;
- * - `content://` sous un arbre SAF persisté → ids tree/document de
- *   `DocumentsContract` (recherche du `.editorconfig` frère, try/catch) ;
- * - sinon (ou en cas d'échec quelconque) → défauts.
+ * Cette moitié est plateforme-neutre (parsing + lecture d'un fichier voisin).
+ * La résolution d'une URI `content://` (arbre SAF) est portée par chaque
+ * plateforme : voir `EditorConfigResolver` côté Android.
  */
 object EditorConfig {
     /** Nom du fichier de configuration. */
     const val NAME = ".editorconfig"
 
     /** Taille maximale lue (garde mémoire contre un fichier aberrant). */
-    private const val MAX_BYTES = 64L * 1024
+    const val MAX_BYTES = 64L * 1024
 
     /**
      * Parse [text] pour [fileName] (basename : `note.qd`, `*.md`…).
@@ -115,27 +111,39 @@ object EditorConfig {
     }
 
     /**
-     * Résout les préférences du document [uriString] (nom affiché [fileName]).
-     * Chemin unique, défensif : toute exception retombe sur les défauts.
+     * Lit le `.editorconfig` situé dans le répertoire parent de [filePath]
+     * (chemin disque `file://`). Null si absent, illisible ou trop grand.
      */
-    fun resolve(
-        context: Context,
-        uriString: String?,
-        fileName: String?,
-    ): EditorConfigPrefs {
-        if (uriString == null) return EditorConfigPrefs()
-        return try {
-            val uri = Uri.parse(uriString)
-            val text =
-                when (uri.scheme) {
-                    "file" -> readBesideFile(uri)
-                    "content" -> readBesideTreeDocument(context, uri)
-                    else -> null
-                } ?: return EditorConfigPrefs()
-            parse(text, fileName ?: uri.lastPathSegment ?: "")
-        } catch (_: Exception) {
-            EditorConfigPrefs()
+    fun readBesideFile(filePath: String): String? {
+        val parent = File(filePath).parentFile ?: return null
+        val file = File(parent, NAME)
+        if (!file.isFile || file.length() > MAX_BYTES) return null
+        return runCatching { file.inputStream().use { readCapped(it) } }.getOrNull()
+    }
+
+    /** Lit au plus [MAX_BYTES] — garde mémoire contre un `.editorconfig` aberrant. */
+    fun readCapped(stream: InputStream): String {
+        val reader = stream.bufferedReader(Charsets.UTF_8)
+        val builder = StringBuilder()
+        val buffer = CharArray(4096)
+        while (builder.length < MAX_BYTES) {
+            val read = reader.read(buffer)
+            if (read < 0) break
+            builder.append(buffer, 0, read)
         }
+        return builder.toString()
+    }
+
+    /**
+     * Id du répertoire parent d'un id document SAF
+     * (`primary:Download/note.qd` → `primary:Download`) ; null si la forme est inconnue.
+     */
+    fun parentDocumentId(documentId: String): String? {
+        val slash = documentId.lastIndexOf('/')
+        if (slash in 1 until documentId.length) return documentId.substring(0, slash)
+        val colon = documentId.lastIndexOf(':')
+        if (colon in 1 until documentId.length - 1) return documentId.substring(0, colon)
+        return null
     }
 
     private fun parseBoolean(value: String): Boolean? =
@@ -153,96 +161,5 @@ object EditorConfig {
         if (section == "*") return true
         if (section.startsWith("*.")) return fileName.endsWith(section.substring(1), ignoreCase = true)
         return fileName.equals(section, ignoreCase = true)
-    }
-
-    private fun readBesideFile(uri: Uri): String? {
-        val path = uri.path ?: return null
-        val parent = File(path).parentFile ?: return null
-        val file = File(parent, NAME)
-        if (!file.isFile || file.length() > MAX_BYTES) return null
-        return runCatching { file.inputStream().use { readCapped(it) } }.getOrNull()
-    }
-
-    /** Lit au plus [MAX_BYTES] — garde mémoire contre un `.editorconfig` aberrant. */
-    private fun readCapped(stream: java.io.InputStream): String {
-        val reader = stream.bufferedReader(Charsets.UTF_8)
-        val builder = StringBuilder()
-        val buffer = CharArray(4096)
-        while (builder.length < MAX_BYTES) {
-            val read = reader.read(buffer)
-            if (read < 0) break
-            builder.append(buffer, 0, read)
-        }
-        return builder.toString()
-    }
-
-    /**
-     * `.editorconfig` frère du document sous un tree SAF persisté : on remonte
-     * d'un niveau via l'id document (`primary:Download/note.qd` →
-     * `primary:Download`), on liste les enfants du parent et on lit celui dont
-     * le nom vaut [NAME]. Sans segment `tree/`, sans parent identifiable ou en
-     * cas d'échec (grant absent, provider exotique) → null, donc défauts.
-     */
-    private fun readBesideTreeDocument(
-        context: Context,
-        uri: Uri,
-    ): String? {
-        val segments = uri.pathSegments
-        val treeIndex = segments.indexOf("tree")
-        if (treeIndex < 0 || treeIndex + 1 >= segments.size) return null
-        val authority = uri.authority ?: return null
-
-        val documentIndex =
-            segments
-                .withIndex()
-                .firstOrNull { it.index > treeIndex && it.value == "document" }
-                ?.index
-        val documentId =
-            if (documentIndex != null && documentIndex + 1 < segments.size) {
-                segments[documentIndex + 1]
-            } else {
-                // URI de tree nue (issue du sélecteur de dossier).
-                segments[treeIndex + 1]
-            }
-        val parentId = parentDocumentId(documentId) ?: return null
-        val treeUri = DocumentsContract.buildTreeDocumentUri(authority, segments[treeIndex + 1])
-        val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId)
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(parentUri, parentId)
-
-        val resolver = context.contentResolver
-        val childId =
-            resolver
-                .query(
-                    childrenUri,
-                    arrayOf(
-                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    ),
-                    null,
-                    null,
-                    null,
-                )?.use { cursor ->
-                    val nameIndex = 1
-                    var found: String? = null
-                    while (cursor.moveToNext()) {
-                        if (cursor.getString(nameIndex) == NAME) {
-                            found = cursor.getString(0)
-                            break
-                        }
-                    }
-                    found
-                } ?: return null
-
-        val configUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
-        return resolver.openInputStream(configUri)?.use { readCapped(it) }
-    }
-
-    /** Id du répertoire parent d'un id document SAF ; null si la forme est inconnue. */
-    private fun parentDocumentId(documentId: String): String? {
-        val slash = documentId.lastIndexOf('/')
-        if (slash in 1 until documentId.length) return documentId.substring(0, slash)
-        val colon = documentId.lastIndexOf(':')
-        if (colon in 1 until documentId.length - 1) return documentId.substring(0, colon)
-        return null
     }
 }

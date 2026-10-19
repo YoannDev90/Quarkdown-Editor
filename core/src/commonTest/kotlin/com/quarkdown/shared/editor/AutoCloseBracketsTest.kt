@@ -1,22 +1,21 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.quarkdown.shared.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
  * Tests de l'auto-fermeture des paires : `()`, `[]`, `{}` (paramètres
  * Quarkdown `.name{param}`), `""`, `` `` ``, et cas d'exclusion.
  */
-@RunWith(RobolectricTestRunner::class)
-class AutoCloseBracketsTest {
-
-    private fun value(text: String, cursor: Int = text.length) =
-        TextFieldValue(text, TextRange(cursor))
+class AutoCloseBracketsTest : QuarkdownTest() {
+    private fun value(
+        text: String,
+        cursor: Int = text.length,
+    ) = TextFieldValue(text, TextRange(cursor))
 
     @Test
     fun `parenthese ouvrante - insère la paire curseur au milieu`() {
@@ -89,9 +88,10 @@ class AutoCloseBracketsTest {
 
     @Test
     fun `sélection non vide - rien à faire`() {
-        val previous = value("ab", cursor = 2).let {
-            TextFieldValue(it.text, TextRange(0, 2))
-        }
+        val previous =
+            value("ab", cursor = 2).let {
+                TextFieldValue(it.text, TextRange(0, 2))
+            }
 
         assertNull(applyAutoClose(previous, value("(")))
     }

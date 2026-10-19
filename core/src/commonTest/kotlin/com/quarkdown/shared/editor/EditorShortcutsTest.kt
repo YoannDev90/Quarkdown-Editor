@@ -1,8 +1,9 @@
-package com.quarkdown.android.ui.editor.core
+package com.quarkdown.shared.editor
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.quarkdown.shared.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Tests de la logique pure des raccourcis undo/redo clavier. */
-class EditorShortcutsTest {
+class EditorShortcutsTest : QuarkdownTest() {
     @Test
     fun `ctrl + Z sans shift - annuler`() {
         assertEquals(ShortcutAction.UNDO, shortcutActionFor(Key.Z, ctrl = true, meta = false, shift = false))

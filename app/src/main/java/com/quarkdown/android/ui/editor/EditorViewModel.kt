@@ -6,14 +6,14 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.quarkdown.android.document.DocTab
-import com.quarkdown.android.document.DocumentIntentBus
 import com.quarkdown.android.document.DocumentRepository
-import com.quarkdown.android.document.EditorConfig
-import com.quarkdown.android.document.EditorConfigPrefs
+import com.quarkdown.android.document.EditorConfigResolver
 import com.quarkdown.android.document.RecentEntry
 import com.quarkdown.android.document.RecentStore
-import com.quarkdown.android.document.applyEditorConfig
+import com.quarkdown.shared.document.DocTab
+import com.quarkdown.shared.document.DocumentIntentBus
+import com.quarkdown.shared.document.EditorConfigPrefs
+import com.quarkdown.shared.document.applyEditorConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -296,7 +296,7 @@ class EditorViewModel(
                 tab.uri ?: Uri.fromFile(documentFile).toString().takeIf { tab.ownsFallback }
             val resolved =
                 withContext(Dispatchers.IO) {
-                    EditorConfig.resolve(app, resolveUri, tab.name)
+                    EditorConfigResolver.resolve(app, resolveUri, tab.name)
                 }
             tab.config = resolved
             if (_activeTabId.value == id) _editorConfig.value = resolved

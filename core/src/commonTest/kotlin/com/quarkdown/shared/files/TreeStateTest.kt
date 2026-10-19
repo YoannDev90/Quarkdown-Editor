@@ -1,5 +1,6 @@
-package com.quarkdown.android.ui.files
+package com.quarkdown.shared.files
 
+import com.quarkdown.shared.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -11,7 +12,7 @@ import org.junit.Test
  * remontée, fil d'Ariane, filtrage/tri du listing, détection binaire.
  * Aucune dépendance Android : logique testée sans Robolectric.
  */
-class TreeStateTest {
+class TreeStateTest : QuarkdownTest() {
     private fun entry(
         name: String,
         isDirectory: Boolean = false,
