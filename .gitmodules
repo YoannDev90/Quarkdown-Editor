@@ -1,0 +1,11 @@
+[submodule "tools"]
+	url = https://github.com/YoannDev90/android-tools
+
+[submodule "quarkdown-src"]
+	url = https://github.com/iamgio/quarkdown
+[submodule "app/src/main/cpp/grammars/tree-sitter-quarkdown"]
+	path = app/src/main/cpp/grammars/tree-sitter-quarkdown
+	url = https://github.com/kinten108101/tree-sitter-quarkdown
+[submodule "app/src/main/cpp/third_party/tree-sitter"]
+	path = app/src/main/cpp/third_party/tree-sitter
+	url = https://github.com/tree-sitter/tree-sitter

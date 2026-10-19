@@ -72,6 +72,39 @@ android {
             )
         }
     }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(layout.buildDirectory.dir("generated/assets").get().asFile)
+        }
+    }
+}
+
+// Les requêtes tree-sitter viennent du submodule tree-sitter-quarkdown et sont
+// copiées dans les assets au build (le nommage inline est adapté côté Android).
+val copyTreeSitterQueries by tasks.registering {
+    val grammarRoot =
+        rootProject.file(
+            "app/src/main/cpp/grammars/tree-sitter-quarkdown",
+        )
+    val outputDir = layout.buildDirectory.dir("generated/assets/queries")
+
+    inputs.dir(grammarRoot.resolve("tree-sitter-quarkdown/queries"))
+    inputs.dir(grammarRoot.resolve("tree-sitter-quarkdown-inline/queries"))
+    outputs.dir(outputDir)
+
+    doLast {
+        val dir = outputDir.get().asFile
+        dir.mkdirs()
+        grammarRoot.resolve("tree-sitter-quarkdown/queries/highlights.scm")
+            .copyTo(dir.resolve("highlights.scm"), overwrite = true)
+        grammarRoot.resolve("tree-sitter-quarkdown-inline/queries/highlights.scm")
+            .copyTo(dir.resolve("highlights_inline.scm"), overwrite = true)
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(copyTreeSitterQueries)
 }
 
 dependencies {
