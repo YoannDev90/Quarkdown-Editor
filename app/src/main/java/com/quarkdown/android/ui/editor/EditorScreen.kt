@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,17 +52,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.quarkdown.android.highlight.QuarkdownHighlighter
 import com.quarkdown.android.highlight.QuarkdownVisualTransformation
+import com.quarkdown.android.ui.editor.core.EditorMinimap
 import com.quarkdown.android.ui.editor.core.EditorToolbar
 import com.quarkdown.android.ui.editor.core.LineNumbersGutter
+import com.quarkdown.android.ui.editor.core.MINIMAP_MIN_HEIGHT
+import com.quarkdown.android.ui.editor.core.MINIMAP_MIN_WIDTH
 import com.quarkdown.android.ui.editor.core.SearchController
 import com.quarkdown.android.ui.editor.core.UndoRedoManager
 import com.quarkdown.android.ui.editor.core.applyAutoClose
 import com.quarkdown.android.ui.editor.core.applyAutoIndent
+import com.quarkdown.android.ui.editor.core.applyTabIndent
 import com.quarkdown.android.ui.editor.core.computeLineNumbers
+import com.quarkdown.android.ui.editor.core.editorTabShortcut
 import com.quarkdown.android.ui.editor.core.editorUndoRedoShortcuts
+import com.quarkdown.android.ui.editor.diff.DiffPanel
+import com.quarkdown.android.ui.editor.diff.diffLines
 import com.quarkdown.android.ui.theme.LocalEditorAutoClose
 import com.quarkdown.android.ui.theme.LocalEditorAutoIndent
 import com.quarkdown.android.ui.theme.LocalEditorFontSize
+import com.quarkdown.android.ui.theme.LocalEditorMinimap
 import com.quarkdown.android.ui.theme.LocalEditorWordWrap
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -90,6 +100,13 @@ fun EditorScreen(
     val searchController = remember { SearchController() }
     val searchState by searchController.state.collectAsStateWithLifecycle()
     var searchOpen by remember { mutableStateOf(false) }
+    var diffOpen by rememberSaveable { mutableStateOf(false) }
+
+    // CONTRAT agent 6 (plan 6 §6) : `savedText` = base du diff, `editorConfig`
+    // = indentation Tab, `loadGeneration` = reset d'undo (plan 8 §4).
+    val savedText by viewModel.savedText.collectAsStateWithLifecycle()
+    val loadGeneration by viewModel.loadGeneration.collectAsStateWithLifecycle()
+    val editorConfig by viewModel.editorConfig.collectAsStateWithLifecycle()
 
     // Toutes les écritures passent par ici : historique, ViewModel et LSP.
     val commit: (TextFieldValue) -> Unit = { newValue ->
@@ -100,8 +117,8 @@ fun EditorScreen(
 
     // Changement de document (SAF) : réinitialise l'historique pour qu'un
     // Ctrl+Z n'expose pas le contenu du document précédent.
-    // `loadGeneration` n'est pas encore exposé par l'agent 1 : on utilise
-    // `currentUri` comme signal. Le reset est différé (flag) car `value` n'est
+    // Signal de repli de `loadGeneration` (plan 8 §4) : l'URI ne bouge pas sur
+    // `newTab()` null→null. Le reset est différé (flag) car `value` n'est
     // mis à jour qu'après l'URI dans `openFromUri` — le LaunchedEffect(value)
     // consommera le flag au bon moment.
     val currentUri by viewModel.currentUri.collectAsStateWithLifecycle()
@@ -110,6 +127,18 @@ fun EditorScreen(
     LaunchedEffect(currentUri) {
         if (currentUri != lastUri) {
             lastUri = currentUri
+            pendingDocumentReset = true
+        }
+    }
+
+    // §4 plan 8 : le signal officiel est `loadGeneration` (contrat agent 6) —
+    // il couvre aussi `newTab()` (null→null), que `currentUri` ne retrigger pas.
+    // Même mécanique de drapeau différé ; le premier relevu, identique, ne
+    // déclenche aucun reset.
+    var lastGeneration by remember { mutableIntStateOf(loadGeneration) }
+    LaunchedEffect(loadGeneration) {
+        if (loadGeneration != lastGeneration) {
+            lastGeneration = loadGeneration
             pendingDocumentReset = true
         }
     }
@@ -200,18 +229,18 @@ fun EditorScreen(
         remember(value.text, fieldTextStyle, wordWrap) {
             // Seuil identique au highlighter : au-delà, la mesure à chaque
             // keystroke coûterait trop cher — on garde la largeur du conteneur.
-            if (wordWrap || value.text.length > MAX_MEASURED_LENGTH) 0
-            else
+            if (wordWrap || value.text.length > MAX_MEASURED_LENGTH) {
+                0
+            } else {
                 runCatching {
-                        textMeasurer
-                            .measure(
-                                text = AnnotatedString(value.text),
-                                style = fieldTextStyle,
-                                constraints = Constraints(maxWidth = Constraints.Infinity),
-                            )
-                            .size.width
-                    }
-                    .getOrNull() ?: 0
+                    textMeasurer
+                        .measure(
+                            text = AnnotatedString(value.text),
+                            style = fieldTextStyle,
+                            constraints = Constraints(maxWidth = Constraints.Infinity),
+                        ).size.width
+                }.getOrNull() ?: 0
+            }
         }
     val unwrappedWidthDp =
         if (wordWrap) {
@@ -223,16 +252,22 @@ fun EditorScreen(
             )
         }
     val fieldModifier =
-        (if (wordWrap) {
-            Modifier.fillMaxWidth()
-        } else {
-            Modifier.width(unwrappedWidthDp).horizontalScroll(horizontalScrollState)
-        })
-            .onGloballyPositioned { fieldCoordinates = it }
+        (
+            if (wordWrap) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier.width(unwrappedWidthDp).horizontalScroll(horizontalScrollState)
+            }
+        ).onGloballyPositioned { fieldCoordinates = it }
             .editorUndoRedoShortcuts(
                 onUndo = { undoRedo.undo()?.let(commit) },
                 onRedo = { undoRedo.redo()?.let(commit) },
             )
+            // Tab insère l'indentation (`editorConfig` .editorconfig, sinon les
+            // défauts du contrat) et est consommé : pas de traversée de focus.
+            .editorTabShortcut {
+                commit(applyTabIndent(value, editorConfig.useSpaces, editorConfig.indentSize))
+            }
 
     // Défilement vers la correspondance courante quand la recherche est ouverte.
     LaunchedEffect(searchOpen, searchState.currentIndex, searchState.matches, layoutResult) {
@@ -268,6 +303,27 @@ fun EditorScreen(
     val cursorOffset = value.selection.end
     val rootSize = rootCoordinates?.size ?: IntSize.Zero
     val anchorValid = rootCoordinates != null && fieldCoordinates != null
+
+    // Minimap (plan 8 §1) : réglage agent 7 + seuils de largeur/hauteur du volet
+    // (split paysage masqué, plein écran portrait conservé).
+    val minimapSetting = LocalEditorMinimap.current
+    val minimapVisible =
+        minimapSetting &&
+            rootSize.width >= with(density) { MINIMAP_MIN_WIDTH.toPx() } &&
+            rootSize.height >= with(density) { MINIMAP_MIN_HEIGHT.toPx() }
+
+    // Diff (plan 8 §2) : calcul uniquement à l'ouverture — le panneau est modal,
+    // le buffer ne bouge pas pendant. `null` = sans sauvegarde (bouton grisé)
+    // ou document trop grand (message dans le panneau).
+    val diffLinesResult =
+        remember(diffOpen, savedText, value.text) {
+            val saved = savedText
+            if (!diffOpen || saved == null) {
+                null
+            } else {
+                diffLines(saved.split('\n'), value.text.split('\n'))
+            }
+        }
 
     // Position de l'ancrage des overlays : origine du champ + rectangle du curseur.
     val cursorAnchor: Offset =
@@ -317,12 +373,15 @@ fun EditorScreen(
                     canUndo = canUndo,
                     canRedo = canRedo,
                     searchOpen = searchOpen,
+                    canDiff = savedText != null,
+                    diffOpen = diffOpen,
                     onUndo = { undoRedo.undo()?.let(commit) },
                     onRedo = { undoRedo.redo()?.let(commit) },
                     onToggleSearch = {
                         searchOpen = !searchOpen
                         if (!searchOpen) searchController.clear()
                     },
+                    onToggleDiff = { diffOpen = !diffOpen },
                 )
                 if (searchOpen) {
                     // Dans le topBar : le champ de texte ne peut pas être masqué.
@@ -355,66 +414,82 @@ fun EditorScreen(
                     .padding(padding)
                     .onGloballyPositioned { rootCoordinates = it },
         ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState)
-                        .lspLongPress { lspViewModel.requestHover(value) },
-            ) {
-                Box(
+            // Minimap (plan 8 §1) en colonne fixe à droite : elle prend sa place
+            // dans le flux (pas d'overlay), d'où les seuils de visibilité.
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(
                     modifier =
                         Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(scrollState)
+                            .lspLongPress { lspViewModel.requestHover(value) },
                 ) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        LineNumbersGutter(
-                            numbers = lineNumbers,
-                            fontSize = editorFontSize,
-                            lineHeight = editorLineHeight,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier =
-                                Modifier.weight(1f).onSizeChanged { fieldContainerWidth = it.width },
-                        ) {
-                            if (value.text.isEmpty()) {
-                                Text(
-                                    text = "Commencez à écrire…",
-                                    color = colors.onSurface.copy(alpha = 0.38f),
-                                    modifier = Modifier.matchParentSize(),
-                                    style =
-                                        TextStyle(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = editorFontSize,
-                                            lineHeight = editorLineHeight,
-                                        ),
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            LineNumbersGutter(
+                                numbers = lineNumbers,
+                                fontSize = editorFontSize,
+                                lineHeight = editorLineHeight,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .onSizeChanged { fieldContainerWidth = it.width },
+                            ) {
+                                if (value.text.isEmpty()) {
+                                    Text(
+                                        text = "Commencez à écrire…",
+                                        color = colors.onSurface.copy(alpha = 0.38f),
+                                        modifier = Modifier.matchParentSize(),
+                                        style =
+                                            TextStyle(
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = editorFontSize,
+                                                lineHeight = editorLineHeight,
+                                            ),
+                                    )
+                                }
+                                BasicTextField(
+                                    value = value,
+                                    onValueChange = { newValue ->
+                                        val previous = value
+                                        val withClose =
+                                            if (autoClose) applyAutoClose(previous, newValue) else null
+                                        val withIndent =
+                                            if (autoIndent) applyAutoIndent(previous, newValue) else null
+                                        commit(
+                                            withClose
+                                                ?: withIndent
+                                                ?: newValue,
+                                        )
+                                    },
+                                    modifier = fieldModifier,
+                                    textStyle = fieldTextStyle,
+                                    visualTransformation = textTransformation,
+                                    onTextLayout = { layoutResult = it },
+                                    cursorBrush = SolidColor(colors.primary),
+                                    minLines = 8,
+                                    maxLines = Int.MAX_VALUE,
                                 )
                             }
-                            BasicTextField(
-                                value = value,
-                                onValueChange = { newValue ->
-                                    val previous = value
-                                    val withClose = if (autoClose) applyAutoClose(previous, newValue) else null
-                                    val withIndent =
-                                        if (autoIndent) applyAutoIndent(previous, newValue) else null
-                                    commit(
-                                        withClose
-                                            ?: withIndent
-                                            ?: newValue,
-                                    )
-                                },
-                                modifier = fieldModifier,
-                                textStyle = fieldTextStyle,
-                                visualTransformation = textTransformation,
-                                onTextLayout = { layoutResult = it },
-                                cursorBrush = SolidColor(colors.primary),
-                                minLines = 8,
-                                maxLines = Int.MAX_VALUE,
-                            )
                         }
                     }
+                }
+                if (minimapVisible) {
+                    EditorMinimap(
+                        layoutResult = layoutResult,
+                        scrollState = scrollState,
+                        fieldCoordinates = fieldCoordinates,
+                        rootCoordinates = rootCoordinates,
+                    )
                 }
             }
 
@@ -471,6 +546,16 @@ fun EditorScreen(
                 )
             }
         }
+    }
+
+    // Vue diff (plan 8 §2) : panneau modal « vs sauvegarde ». État ouvert
+    // saveable (survit à la rotation) ; la fermeture se fait par la croix et
+    // par le retour système (la fenêtre Dialog capte `onDismissRequest`).
+    if (diffOpen) {
+        DiffPanel(
+            lines = diffLinesResult,
+            onClose = { diffOpen = false },
+        )
     }
 }
 

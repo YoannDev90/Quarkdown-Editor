@@ -20,19 +20,27 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
- * Barre d'outils de l'éditeur : undo/redo et recherche.
+ * Barre d'outils de l'éditeur : undo/redo, recherche et vue diff.
  *
  * Placée au-dessus de `LspStatusBar` dans le `topBar` de l'`EditorScreen`
  * (elle ne touche pas à `LspOverlays.kt`).
+ *
+ * Le bouton Diff suit le contrat agent 6 : [canDiff] est faux tant que
+ * `savedText` est null (onglet sans sauvegarde connue), auquel cas il est
+ * grisé. Il reste visible en lecture seule : « pas de sauvegarde » et
+ * « lecture seule » sont des états distincts (plan 8 §6).
  */
 @Composable
 fun EditorToolbar(
     canUndo: Boolean,
     canRedo: Boolean,
     searchOpen: Boolean,
+    canDiff: Boolean = false,
+    diffOpen: Boolean = false,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onToggleSearch: () -> Unit,
+    onToggleDiff: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -58,15 +66,29 @@ fun EditorToolbar(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
+            TextButton(onClick = onToggleDiff, enabled = canDiff) {
+                Text(
+                    // Même pattern a11y (323a2ea) : glyphes Unicode + description.
+                    text = "≠",
+                    modifier = Modifier.semantics { contentDescription = "Diff avec la sauvegarde" },
+                    color =
+                        when {
+                            diffOpen -> MaterialTheme.colorScheme.primary
+                            canDiff -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
+                )
+            }
             IconButton(onClick = onToggleSearch) {
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = "Rechercher",
-                    tint = if (searchOpen) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    tint =
+                        if (searchOpen) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                 )
             }
         }
