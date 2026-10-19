@@ -18,6 +18,7 @@ import com.quarkdown.installlayout.InstallLayoutDirectory
 import com.quarkdown.rendering.html.HtmlExportOptions
 import com.quarkdown.rendering.html.extension.html
 import com.quarkdown.stdlib.Stdlib
+import dev.quarkdown.editor.platform.DesktopAssetLoader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,7 +41,7 @@ class QdCompilationException(
  * Contrepartie de `dev.quarkdown.editor.android.compiler.QdCompiler` : le pipeline est identique,
  * seule la préparation du runtime HTML diffère — là où l'APK extrait des assets, ici Gradle
  * a déjà synchronisé le bundle de `quarkdown-html` dans le répertoire [installLibDir]
- * (tâche `syncHtmlRuntime`, chemin passé par la propriété `quarkdown.installLib`).
+ * (tâche `syncHtmlRuntime`, racine passée par la propriété `quarkdown.installLib`).
  */
 class QdCompiler(
     /**
@@ -48,7 +49,7 @@ class QdCompiler(
      */
     private val workingDirectory: File,
     /** Racine d'installation Quarkdown, déduite par défaut de l'emplacement du jar. */
-    private val installLibDir: File = resolveInstallLibDir(),
+    private val installLibDir: File = File(DesktopAssetLoader().runtimeInstallDir, "lib"),
 ) {
     private val installLayout = InstallLayout(InstallLayoutDirectory(installLibDir.toFsEntry()))
 
@@ -141,38 +142,6 @@ class QdCompiler(
     companion object {
         private const val OUTPUT_RESOURCE_NAME = "preview"
         private const val OUTPUT_HTML_NAME = "index.html"
-
-        /**
-         * Racine d'installation, cherchée dans cet ordre : propriété `quarkdown.installLib`,
-         * bundle à côté du jar courant (`<build>/install/lib`, ce que produit `syncHtmlRuntime`),
-         * chemins usuels relatifs au répertoire de travail, enfin `~/.quarkdown/install/lib`.
-         */
-        private fun resolveInstallLibDir(): File {
-            System.getProperty("quarkdown.installLib")?.let { return File(it) }
-
-            val location =
-                runCatching {
-                    QdCompiler::class.java.protectionDomain
-                        ?.codeSource
-                        ?.location
-                        ?.let { File(it.toURI()) }
-                }.getOrNull()
-            val jarBased =
-                location
-                    ?.parentFile
-                    ?.parentFile
-                    ?.resolve("install")
-                    ?.resolve("lib")
-            val home = File(System.getProperty("user.home") ?: ".", ".quarkdown/install/lib")
-            val candidates =
-                listOfNotNull(
-                    jarBased,
-                    File("build/install/lib"),
-                    File("desktop/build/install/lib"),
-                    home,
-                )
-            return candidates.firstOrNull { File(it, "html").isDirectory } ?: jarBased ?: home
-        }
 
         init {
             // log4j-api fonctionne seul (SimpleLogger) : on évite son avertissement de statut.
