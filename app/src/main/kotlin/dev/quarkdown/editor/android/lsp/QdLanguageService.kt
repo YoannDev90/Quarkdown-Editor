@@ -1,7 +1,7 @@
 package dev.quarkdown.editor.android.lsp
 
-import android.util.Log
 import com.quarkdown.lsp.QuarkdownLanguageServer
+import dev.quarkdown.editor.platform.Logger
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,9 +95,9 @@ class AndroidLanguageClient : LanguageClient {
     ) {
         val text = params.message ?: return
         when (params.type) {
-            MessageType.Error -> Log.e(TAG, text)
-            MessageType.Warning -> Log.w(TAG, text)
-            else -> Log.d(TAG, "[${params.type}] $text")
+            MessageType.Error -> Logger.e(TAG, text)
+            MessageType.Warning -> Logger.w(TAG, text)
+            else -> Logger.d(TAG, "[${params.type}] $text")
         }
         val notable = force || params.type == MessageType.Error || params.type == MessageType.Warning
         if (notable) _notices.tryEmit(LspNotice(params.type, text))
@@ -285,7 +285,7 @@ class QdLanguageService internal constructor(
 
     fun shutdown() {
         runCatching { server.shutdown()?.get(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
-            .onFailure { Log.w(TAG, "Arrêt du LSP échoué", it) }
+            .onFailure { Logger.w(TAG, "Arrêt du LSP échoué", it) }
         // server.exit() n'est volontairement pas appelé (System.exit).
         didClose()
         executor.shutdown()

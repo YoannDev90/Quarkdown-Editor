@@ -1,7 +1,7 @@
 package dev.quarkdown.editor.android.lsp
 
 import android.content.Context
-import android.util.Log
+import dev.quarkdown.editor.platform.Logger
 import java.io.File
 import java.io.FileOutputStream
 
@@ -34,7 +34,7 @@ object DocInstaller {
 
         copyAssets(context, ASSET_DIR, docs)
         marker.writeText(System.currentTimeMillis().toString())
-        Log.i(TAG, "Docs LSP extraites dans $docs en ${System.currentTimeMillis() - startedAt} ms")
+        Logger.i(TAG, "Docs LSP extraites dans $docs en ${System.currentTimeMillis() - startedAt} ms")
         return root
     }
 
