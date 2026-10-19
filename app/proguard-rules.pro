@@ -1,1 +1,1 @@
-# Quarkdown Android — ProGuard (release ; minify désactivé pendant le dev)
+# Quarkdown Editor — ProGuard (release; minify disabled during dev)

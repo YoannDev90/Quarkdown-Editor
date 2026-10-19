@@ -1,7 +1,7 @@
 .docname {Démonstration Quarkdown}
 .doctype {paged}
 .doclang {French}
-.docauthor {Quarkdown Android}
+.docauthor {Quarkdown Editor}
 .docdescription {Démonstration exhaustive des fonctionnalités de Quarkdown, de la syntaxe Markdown étendue aux fonctions de la bibliothèque standard.}
 .dockeywords
     - quarkdown
