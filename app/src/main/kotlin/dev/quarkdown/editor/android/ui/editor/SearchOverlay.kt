@@ -28,7 +28,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.quarkdown.editor.android.ui.theme.LocalEditorFontFamily
 import dev.quarkdown.editor.editor.SearchController
 import dev.quarkdown.editor.editor.SearchState
 
@@ -208,7 +208,7 @@ private fun SearchFieldRow(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                     style =
                         TextStyle(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = LocalEditorFontFamily.current,
                             fontSize = 14.sp,
                         ),
                 )
@@ -219,7 +219,7 @@ private fun SearchFieldRow(
                 singleLine = true,
                 textStyle =
                     TextStyle(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = LocalEditorFontFamily.current,
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                     ),

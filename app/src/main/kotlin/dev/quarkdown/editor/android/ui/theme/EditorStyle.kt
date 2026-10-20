@@ -1,6 +1,8 @@
 package dev.quarkdown.editor.android.ui.theme
 
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import dev.quarkdown.editor.android.util.SettingsRepository
 
@@ -11,6 +13,17 @@ import dev.quarkdown.editor.android.util.SettingsRepository
  * (par ex. dans le `TextStyle` du `BasicTextField`).
  */
 val LocalEditorFontSize = staticCompositionLocalOf { SettingsRepository.DEFAULT_FONT_SIZE.sp }
+
+/**
+ * Police de l'éditeur : monospace système par défaut, ou une police installée
+ * par l'utilisateur (voir le dépôt de polices).
+ *
+ * Fourni par [QuarkdownTheme] : l'éditeur, la gouttière et les surcouches
+ * lisent `LocalEditorFontFamily.current`. Les blocs de code gardent la
+ * monospace système (c'est le surlignage qui l'impose).
+ */
+val LocalEditorFontFamily: ProvidableCompositionLocal<FontFamily> =
+    staticCompositionLocalOf { FontFamily.Monospace }
 
 /**
  * Retour à la ligne forcé de l'éditeur (`softWrap` du `BasicTextField`), piloté

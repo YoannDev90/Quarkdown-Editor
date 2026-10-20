@@ -25,9 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.quarkdown.editor.android.ui.theme.LocalEditorFontFamily
 import dev.quarkdown.editor.diff.DiffLine
 import dev.quarkdown.editor.diff.MAX_DIFF_LINES
 import dev.quarkdown.editor.diff.diffLines
@@ -171,7 +171,7 @@ private fun DiffRow(line: DiffLine) {
             text = prefix,
             modifier = Modifier.width(PREFIX_WIDTH).padding(start = 8.dp),
             color = content.copy(alpha = 0.80f),
-            fontFamily = FontFamily.Monospace,
+            fontFamily = LocalEditorFontFamily.current,
             style = MaterialTheme.typography.bodyMedium,
         )
         Text(
@@ -179,7 +179,7 @@ private fun DiffRow(line: DiffLine) {
             text = line.text.ifEmpty { " " },
             modifier = Modifier.weight(1f).padding(end = 12.dp, bottom = 2.dp),
             color = content,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = LocalEditorFontFamily.current,
             style = MaterialTheme.typography.bodyMedium,
         )
     }

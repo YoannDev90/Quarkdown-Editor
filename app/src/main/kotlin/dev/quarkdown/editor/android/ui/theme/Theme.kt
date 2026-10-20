@@ -13,9 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.quarkdown.editor.android.font.FontRepository
 import dev.quarkdown.editor.android.util.SettingsRepository
 import dev.quarkdown.editor.settings.AppSettings
 
@@ -72,6 +74,17 @@ fun QuarkdownTheme(
     )
 
     val useDynamicColor = dynamicColor ?: settings.useDynamicColor
+
+    // Police de l'éditeur : police installée si elle existe encore, sinon la
+    // monospace système (police supprimée entre-temps).
+    val fontRepository = remember(context) { FontRepository(context) }
+    val editorFontFamily =
+        remember(settings.editorFontId, fontRepository) {
+            fontRepository
+                .find(settings.editorFontId)
+                ?.let { fontRepository.fontFamily(it) }
+                ?: FontFamily.Monospace
+        }
     val colorScheme =
         when {
             settings.themePreset == SettingsRepository.THEME_PRESET_CUSTOM -> {
@@ -98,6 +111,7 @@ fun QuarkdownTheme(
 
     CompositionLocalProvider(
         LocalEditorFontSize provides settings.editorFontSize.sp,
+        LocalEditorFontFamily provides editorFontFamily,
         LocalEditorWordWrap provides settings.editorWordWrap,
         LocalEditorAutoClose provides settings.autoCloseBrackets,
         LocalEditorAutoIndent provides settings.autoIndent,

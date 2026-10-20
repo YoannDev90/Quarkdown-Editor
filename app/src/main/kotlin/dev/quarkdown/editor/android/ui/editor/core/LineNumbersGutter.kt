@@ -7,19 +7,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.quarkdown.editor.android.ui.theme.LocalEditorFontFamily
 
 /**
- * Gutter des numéros de ligne, aligné optiquement avec le champ monospace.
+ * Gutter des numéros de ligne, aligné optiquement avec le champ de l'éditeur.
  *
  * Doit être placé dans le même `Row` que le `BasicTextField` (aligné en haut) :
  * le scroll vertical étant porté par le conteneur parent, le gutter suit le
- * contenu sans synchronisation supplémentaire. Même [FontFamily.Monospace],
- * même `fontSize`/`lineHeight` que le champ => la première ligne colle exactement.
+ * contenu sans synchronisation supplémentaire. Même police
+ * ([LocalEditorFontFamily]), même `fontSize`/`lineHeight` que le champ => la
+ * première ligne colle exactement.
  *
  * [numbers] est indexé par **ligne visuelle** : `null` = ligne de continuation
  * (word wrap), affichée vide pour conserver l'alignement vertical.
@@ -45,7 +46,7 @@ fun LineNumbersGutter(
         text = content,
         modifier = modifier.padding(end = 2.dp),
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-        fontFamily = FontFamily.Monospace,
+        fontFamily = LocalEditorFontFamily.current,
         fontSize = fontSize,
         lineHeight = lineHeight,
         textAlign = TextAlign.End,
