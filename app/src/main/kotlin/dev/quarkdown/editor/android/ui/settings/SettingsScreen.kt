@@ -24,12 +24,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -43,6 +49,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -54,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.quarkdown.editor.android.BuildConfig
+import dev.quarkdown.editor.android.font.FontRepository
 import dev.quarkdown.editor.android.ui.theme.CustomTheme
 import dev.quarkdown.editor.android.ui.theme.themeSwatches
 import dev.quarkdown.editor.android.util.SettingsImportException
@@ -75,6 +83,22 @@ private const val EXPORT_SUGGESTED_NAME = "quarkdown-settings.json"
 private val JSON_MIME = arrayOf("application/json")
 
 /**
+ * Types MIME acceptés pour l'import d'une police.
+ *
+ * `application/octet-stream` est requis : beaucoup de fournisseurs de
+ * documents ne déclarent pas de type pour un `.ttf`.
+ */
+private val FONT_MIME =
+    arrayOf(
+        "font/ttf",
+        "font/otf",
+        "application/x-font-ttf",
+        "application/x-font-otf",
+        "application/font-sfnt",
+        "application/octet-stream",
+    )
+
+/**
  * Écran des réglages applicatifs : éditeur, preview, apparence, thèmes,
  * sauvegarde, à propos.
  *
@@ -91,6 +115,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val fonts by viewModel.fonts.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -172,6 +197,23 @@ fun SettingsScreen(
             }
         }
 
+    // Import de police : OpenDocument, le fichier est copié dans filesDir/fonts.
+    val importFontLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val message =
+                    if (viewModel.installFont(uri)) {
+                        "Police installée"
+                    } else {
+                        "Impossible d'installer cette police"
+                    }
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -217,6 +259,14 @@ fun SettingsScreen(
             AppearanceSection(
                 dynamicColor = settings.useDynamicColor,
                 onDynamicColorChange = viewModel::setDynamicColor,
+            )
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            FontsSection(
+                fonts = fonts,
+                selectedFontId = settings.editorFontId,
+                onSelectFont = viewModel::setEditorFont,
+                onDeleteFont = viewModel::deleteFont,
+                onImportFont = { importFontLauncher.launch(FONT_MIME) },
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             ThemeSection(
@@ -334,6 +384,105 @@ private fun PreviewSection(
                     Text(text = if (choice >= 1000) "1 s" else "$choice ms")
                 }
             }
+        }
+    }
+}
+
+/**
+ * Section Polices : installation de polices (TrueType/OpenType) et choix de
+ * la police de l'éditeur.
+ *
+ * Les fichiers importés sont copiés dans `filesDir/fonts` : la liste affichée
+ * est le contenu de ce dossier, et la police sélectionnée est mémorisée par
+ * son identifiant (le nom du fichier).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FontsSection(
+    fonts: List<FontRepository.InstalledFont>,
+    selectedFontId: String?,
+    onSelectFont: (String?) -> Unit,
+    onDeleteFont: (String) -> Unit,
+    onImportFont: () -> Unit,
+) {
+    SettingsSection(title = "Polices") {
+        Text(
+            text = "Police de l'éditeur",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        var expanded by remember { mutableStateOf(false) }
+        val selectedName = fonts.firstOrNull { it.id == selectedFontId }?.displayName ?: "Monospace (système)"
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { expanded = it },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedTextField(
+                value = selectedName,
+                onValueChange = {},
+                readOnly = true,
+                singleLine = true,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier =
+                    Modifier
+                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
+            )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Monospace (système)") },
+                    onClick = {
+                        onSelectFont(null)
+                        expanded = false
+                    },
+                )
+                fonts.forEach { font ->
+                    DropdownMenuItem(
+                        text = { Text(font.displayName) },
+                        onClick = {
+                            onSelectFont(font.id)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        }
+
+        Text(
+            text = "Polices installées",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        if (fonts.isEmpty()) {
+            Text(
+                text = "Aucune police installée. Importez un fichier .ttf ou .otf pour l'utiliser dans l'éditeur.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            fonts.forEach { font ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = font.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { onDeleteFont(font.id) }) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Supprimer ${font.displayName}",
+                        )
+                    }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = onImportFont,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Importer une police…")
         }
     }
 }

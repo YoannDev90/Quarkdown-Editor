@@ -34,6 +34,7 @@ class SettingsRepository(
         private val KEY_MINIMAP = booleanPreferencesKey("editor_minimap")
         private val KEY_THEME_PRESET = stringPreferencesKey("theme_preset")
         private val KEY_CUSTOM_THEME = stringPreferencesKey("custom_theme")
+        private val KEY_EDITOR_FONT = stringPreferencesKey("editor_font_id")
         private val KEY_RECENT_DOCS = stringSetPreferencesKey("recent_documents")
 
         /** Taille de police par défaut de l'éditeur. */
@@ -80,6 +81,7 @@ class SettingsRepository(
                         ?.takeIf { it == THEME_PRESET_DEFAULT || it == THEME_PRESET_CUSTOM }
                         ?: THEME_PRESET_DEFAULT,
                 customThemeJson = prefs[KEY_CUSTOM_THEME]?.takeIf { it.isNotBlank() },
+                editorFontId = prefs[KEY_EDITOR_FONT]?.takeIf { it.isNotBlank() },
             )
         }
 
@@ -144,6 +146,17 @@ class SettingsRepository(
 
     override suspend fun setMinimap(enabled: Boolean) {
         dataStore.edit { it[KEY_MINIMAP] = enabled }
+    }
+
+    /** Police de l'éditeur ; null = monospace système (la clé est purgée). */
+    override suspend fun setEditorFont(id: String?) {
+        dataStore.edit { prefs ->
+            if (id.isNullOrBlank()) {
+                prefs.remove(KEY_EDITOR_FONT)
+            } else {
+                prefs[KEY_EDITOR_FONT] = id
+            }
+        }
     }
 
     /**

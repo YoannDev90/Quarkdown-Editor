@@ -55,6 +55,25 @@ class SettingsRepositoryTest : QuarkdownTest() {
             assertEquals(emptyList<RecentDocument>(), repository.recentDocuments.first())
         }
 
+    @Test
+    fun `editorFontId - absent par défaut`() =
+        runTest {
+            assertNull(repository.settings.first().editorFontId)
+        }
+
+    @Test
+    fun `setEditorFont - persiste puis purge`() =
+        runTest {
+            repository.setEditorFont("Roboto-Regular.ttf")
+            assertEquals("Roboto-Regular.ttf", repository.settings.first().editorFontId)
+
+            repository.setEditorFont(null)
+            assertNull(repository.settings.first().editorFontId)
+
+            repository.setEditorFont("  ")
+            assertNull(repository.settings.first().editorFontId)
+        }
+
     // --- Paramètres ---
 
     @Test

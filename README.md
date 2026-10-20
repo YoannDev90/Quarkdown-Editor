@@ -14,6 +14,7 @@ built in Kotlin & Jetpack Compose.
 | Open / save via SAF (Storage Access Framework) | ✅ |
 | Recent documents | ✅ |
 | Settings (font size, preview debounce, Material You) | ✅ |
+| Custom fonts (import `.ttf` / `.otf`) | ✅ |
 
 ## Architecture
 
@@ -54,6 +55,13 @@ mise install && mise run submodules
 
 The APK lands in `app/build/outputs/apk/debug/`.
 
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull
+request: ktlint, unit tests (`:app` and `:core`), Android lint and a debug
+APK build. Third-party actions are pinned to a commit SHA and the job only
+requests read access to the repository.
+
 Node/npm is required by the build: it powers the HTML runtime bundle
 (`:quarkdown-html:bundleThirdParty` — esbuild, sass, third-party lib copies).
 
@@ -76,8 +84,9 @@ Three things are generated at build time into `app/build/generated/assets/`
 ```tree
 core/src/commonMain/kotlin/dev/quarkdown/editor/
 ├─ editor/                 # logique pure : recherche, undo/redo, auto-indent, raccourcis
-├─ document/               # onglets, bus d'intentions, EditorConfig
+├─ document/               # onglets, bus d'intentions, EditorConfig, références de fichier
 ├─ diff/ files/ settings/  # diff de lignes, arbre de fichiers, réglages
+├─ font/                   # lecture de la table `name` des polices
 └─ platform/               # contrats : DocumentStore, SettingsStore, AssetLoader, RuntimeInstaller, Logger
 
 app/src/main/

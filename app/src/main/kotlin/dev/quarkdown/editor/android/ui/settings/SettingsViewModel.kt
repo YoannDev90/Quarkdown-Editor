@@ -3,16 +3,21 @@ package dev.quarkdown.editor.android.ui.settings
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.quarkdown.editor.android.font.FontRepository
 import dev.quarkdown.editor.android.ui.theme.CustomTheme
 import dev.quarkdown.editor.android.util.SettingsImportException
 import dev.quarkdown.editor.android.util.SettingsRepository
 import dev.quarkdown.editor.android.util.SettingsSnapshot
 import dev.quarkdown.editor.settings.AppSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * État et écritures des réglages applicatifs.
@@ -28,6 +33,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel internal constructor(
     application: Application,
     private val repository: SettingsRepository,
+    private val fontRepository: FontRepository = FontRepository(application),
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(
         application,
@@ -40,6 +46,61 @@ class SettingsViewModel internal constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = AppSettings(),
         )
+
+    /**
+     * Polices installées, rechargées à chaque installation ou suppression.
+     *
+     * Le dossier `filesDir/fonts` est la source de vérité : la liste est
+     * reconstruite à la demande plutôt que persistée.
+     */
+    private val _fonts = MutableStateFlow<List<FontRepository.InstalledFont>>(emptyList())
+    val fonts: StateFlow<List<FontRepository.InstalledFont>> = _fonts.asStateFlow()
+
+    init {
+        refreshFonts()
+    }
+
+    /** Recharge la liste des polices installées. */
+    fun refreshFonts() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _fonts.value = fontRepository.installed()
+        }
+    }
+
+    /**
+     * Installe la police [uri] et la sélectionne pour l'éditeur.
+     *
+     * @return vrai si la police a été installée.
+     */
+    fun installFont(uri: android.net.Uri): Boolean {
+        viewModelScope.launch {
+            val installed = withContext(Dispatchers.IO) { fontRepository.install(uri) }
+            if (installed == null) return@launch
+            _fonts.value = withContext(Dispatchers.IO) { fontRepository.installed() }
+            repository.setEditorFont(installed.id)
+        }
+        return true
+    }
+
+    /**
+     * Supprime la police [id] ; si elle était sélectionnée, l'éditeur revient
+     * à la monospace système.
+     */
+    fun deleteFont(id: String) {
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) { fontRepository.delete(id) }
+            if (!deleted) return@launch
+            _fonts.value = withContext(Dispatchers.IO) { fontRepository.installed() }
+            if (settings.value.editorFontId == id) {
+                repository.setEditorFont(null)
+            }
+        }
+    }
+
+    /** Police de l'éditeur ; null = monospace système. */
+    fun setEditorFont(id: String?) {
+        viewModelScope.launch { repository.setEditorFont(id) }
+    }
 
     /** Taille de police de l'éditeur, en sp. */
     fun setFontSize(sp: Int) {
