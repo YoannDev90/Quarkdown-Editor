@@ -7,9 +7,9 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Contrat de stockage des réglages et des documents récents, plateforme-neutre.
  *
- * Android : `SettingsRepository` (DataStore Preferences) ; desktop :
- * [PrefsSettingsStore] (`java.util.prefs`). Le format commun des deux côtés
- * est [AppSettings] / [RecentDocument], définis dans le source set commun.
+ * Implémentation : `SettingsRepository` (DataStore Preferences), dans le module
+ * applicatif. Le format commun est [AppSettings] / [RecentDocument], définis
+ * dans le source set commun.
  */
 interface SettingsStore {
     /** Réglages courants ; émet à chaque écriture. */

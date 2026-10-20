@@ -6,8 +6,7 @@ import java.io.InputStream
 /**
  * Accès aux ressources embarquées et aux racines de travail, plateforme-neutre.
  *
- * Android : `ContextAssetLoader` (`context.assets` + `filesDir`, dans le module
- * applicatif) ; desktop : `DesktopAssetLoader` (classpath + `~/.quarkdown`).
+ * Implémentation : `ContextAssetLoader` (`context.assets` + `filesDir`).
  */
 interface AssetLoader {
     /**

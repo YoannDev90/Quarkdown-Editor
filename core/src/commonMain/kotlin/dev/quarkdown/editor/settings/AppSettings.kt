@@ -3,7 +3,7 @@ package dev.quarkdown.editor.settings
 /**
  * Réglages applicatifs persistés — **plateforme-neutre**.
  *
- * Le stockage (DataStore côté Android, `java.util.prefs` côté desktop) est
+ * Le stockage (DataStore Preferences) est
  * porté par une implémentation de `SettingsStore` fournie par chaque plateforme ;
  * ces valeurs sont le format commun qu'elle lit et écrit.
  *

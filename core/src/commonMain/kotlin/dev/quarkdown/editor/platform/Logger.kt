@@ -1,7 +1,7 @@
 package dev.quarkdown.editor.platform
 
 /**
- * Journalisation partagée : `android.util.Log` sur Android, sortie console sur desktop.
+ * Journalisation partagée : `android.util.Log` côté Android.
  *
  * Les messages arrivent déjà formatés par l'appelant (templates Kotlin),
  * d'où l'absence de varargs. [throwable] est tracé en pile (logcat / stderr).

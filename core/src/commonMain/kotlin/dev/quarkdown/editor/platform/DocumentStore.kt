@@ -5,9 +5,8 @@ import kotlinx.coroutines.flow.Flow
 /**
  * Accès abstrait au document ouvert : lecture, écriture et état courant.
  *
- * Les URIs sont des chaînes (`file://…`, `content://…`) pour rester communes
- * aux plateformes ; le découpage concret (SAF sur Android, `java.io.File` sur
- * desktop) vit dans les source sets de plateforme.
+ * Les URIs sont des chaînes (`file://…`, `content://…`) : le découpage concret
+ * (SAF, `ContentResolver`) vit dans le source set Android.
  */
 interface DocumentStore {
     /** Lit le contenu UTF-8 du document [uri], ou null si illisible. */
