@@ -1,19 +1,19 @@
 # Quarkdown Editor
 
-A **Quarkdown** / **Markdown** editor for both Desktop & Android,
+A **Quarkdown** / **Markdown** editor for Android,
 built in Kotlin & Jetpack Compose.
 
 ## Features
 
-| Feature | Status | Desktop | Android |
-|---------|---|---|---|
-| Text editor (`.qd` / `.md`) | ✅ | ✅ | ✅ |
-| Syntax highlighting (tree-sitter) | ✅ | ✅ |✅ |
-| Embedded LSP (completions / hover / diagnostics) | ✅ |✅ |✅ |
-| HTML preview (in-process compilation) | ✅ |✅ |✅ |
-| Open / save via SAF (Storage Access Framework) | ✅ |✅ |✅ |
-| Recent documents | ✅ |✅ |✅ |
-| Settings (font size, preview debounce, Material You) | ✅ |✅ |✅ |
+| Feature | Status |
+|---------|---|
+| Text editor (`.qd` / `.md`) | ✅ |
+| Syntax highlighting (tree-sitter) | ✅ |
+| Embedded LSP (completions / hover / diagnostics) | ✅ |
+| HTML preview (in-process compilation) | ✅ |
+| Open / save via SAF (Storage Access Framework) | ✅ |
+| Recent documents | ✅ |
+| Settings (font size, preview debounce, Material You) | ✅ |
 
 ## Architecture
 
@@ -54,9 +54,6 @@ mise install && mise run submodules
 
 The APK lands in `app/build/outputs/apk/debug/`.
 
-Desktop: `mise run run-desktop` (Compose Desktop, needs a display) or
-`mise run build-desktop`.
-
 Node/npm is required by the build: it powers the HTML runtime bundle
 (`:quarkdown-html:bundleThirdParty` — esbuild, sass, third-party lib copies).
 
@@ -77,6 +74,12 @@ Three things are generated at build time into `app/build/generated/assets/`
 ## Project structure
 
 ```tree
+core/src/commonMain/kotlin/dev/quarkdown/editor/
+├─ editor/                 # logique pure : recherche, undo/redo, auto-indent, raccourcis
+├─ document/               # onglets, bus d'intentions, EditorConfig
+├─ diff/ files/ settings/  # diff de lignes, arbre de fichiers, réglages
+└─ platform/               # contrats : DocumentStore, SettingsStore, AssetLoader, RuntimeInstaller, Logger
+
 app/src/main/
 ├─ cpp/                    # tree-sitter grammars + runtime (submodules) + JNI
 ├─ assets/                 # demo files… (qd-docs, html-runtime, queries are build-generated)
@@ -87,7 +90,7 @@ app/src/main/
    ├─ compiler/            # in-process Quarkdown pipeline
    ├─ preview/             # WebView
    ├─ lsp/                 # embedded LSP
-   └─ util/                # settings, UTF-16/byte conversions…
+   └─ util/                # réglages, UTF-16/byte conversions…
 ```
 
 ## Notes & limitations
