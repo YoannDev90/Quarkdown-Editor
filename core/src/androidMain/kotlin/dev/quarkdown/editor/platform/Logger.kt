@@ -2,36 +2,42 @@ package dev.quarkdown.editor.platform
 
 import android.util.Log
 
-/** Actuel Android : délègue à `android.util.Log` (niveaux adb identiques à l'ancien code). */
-actual object Logger {
-    actual fun d(
+/**
+ * Journalisation de l'application : `android.util.Log` (niveaux adb
+ * identiques).
+ *
+ * Les messages arrivent déjà formatés par l'appelant (templates Kotlin),
+ * d'où l'absence de varargs. [throwable] est tracé en pile (logcat).
+ */
+object Logger {
+    fun d(
         tag: String,
         message: String,
-        throwable: Throwable?,
+        throwable: Throwable? = null,
     ) {
         Log.d(tag, message, throwable)
     }
 
-    actual fun i(
+    fun i(
         tag: String,
         message: String,
-        throwable: Throwable?,
+        throwable: Throwable? = null,
     ) {
         Log.i(tag, message, throwable)
     }
 
-    actual fun w(
+    fun w(
         tag: String,
         message: String,
-        throwable: Throwable?,
+        throwable: Throwable? = null,
     ) {
         Log.w(tag, message, throwable)
     }
 
-    actual fun e(
+    fun e(
         tag: String,
         message: String,
-        throwable: Throwable?,
+        throwable: Throwable? = null,
     ) {
         Log.e(tag, message, throwable)
     }

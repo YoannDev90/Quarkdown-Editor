@@ -32,6 +32,12 @@ interface SettingsStore {
 
     suspend fun setMinimap(enabled: Boolean)
 
+    /**
+     * Police de l'éditeur : identifiant d'une police installée (voir le dépôt
+     * de polices de la plateforme), ou null pour la monospace système.
+     */
+    suspend fun setEditorFont(id: String?)
+
     /** Seul [AppSettings.THEME_PRESET_CUSTOM] est persisté ; le reste purge la clé. */
     suspend fun setThemePreset(preset: String)
 
