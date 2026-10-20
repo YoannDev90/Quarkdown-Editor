@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Le job ne lit que le dépôt : aucun token d'écriture n'est nécessaire.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Format, tests & lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      # Les actions sont épinglées sur un SHA (jamais un tag) : le tag est
+      # mentionné en commentaire pour rester lisible. `persist-credentials:
+      # false` évite de laisser le token dans .git/config.
+      - name: Checkout (avec sous-modules)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: JDK 21
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: quarkdown-src/quarkdown-html/package-lock.json
+
+      - name: Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+
+      - name: Paquets Android (plateforme, build-tools, NDK, CMake)
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "ndk;27.0.12077973" \
+            "cmake;3.22.1"
+
+      - name: Gradle (cache)
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+
+      - name: ktlint
+        run: |
+          curl -sSfLo /tmp/ktlint \
+            https://github.com/pinterest/ktlint/releases/download/1.5.0/ktlint
+          chmod +x /tmp/ktlint
+          /tmp/ktlint "core/**/*.kt" "core/build.gradle.kts" \
+            "app/src/**/*.kt" "app/build.gradle.kts" \
+            "build.gradle.kts" "settings.gradle.kts"
+
+      - name: Tests unitaires (:app + :core)
+        run: ./gradlew testDebugUnitTest :core:allTests --console=plain
+
+      - name: Lint Android
+        run: ./gradlew lintDebug --console=plain
+
+      - name: APK debug
+        run: ./gradlew assembleDebug --console=plain
+
+      - name: Rapports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/tests/
+            core/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 7
