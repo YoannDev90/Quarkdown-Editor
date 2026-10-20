@@ -9,6 +9,7 @@ package dev.quarkdown.editor.settings
  *
  * @property themePreset [THEME_PRESET_DEFAULT] ou [THEME_PRESET_CUSTOM]
  * @property customThemeJson thème custom importé, au format JSON brut du fichier source (null si aucun)
+ * @property editorFontId police installée utilisée par l'éditeur (null = monospace système)
  */
 data class AppSettings(
     val editorFontSize: Float = DEFAULT_FONT_SIZE,
@@ -20,6 +21,7 @@ data class AppSettings(
     val minimap: Boolean = false,
     val themePreset: String = THEME_PRESET_DEFAULT,
     val customThemeJson: String? = null,
+    val editorFontId: String? = null,
 ) {
     companion object {
         /** Taille de police par défaut de l'éditeur. */
