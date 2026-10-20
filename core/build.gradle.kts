@@ -12,16 +12,10 @@ kotlin {
         compileSdk = 37
         minSdk = 26
 
-        // Exécute aussi commonTest sur la cible Android (sinon seuls les tests
-        // desktop tournent et un écart de cible passerait inaperçu).
+        // Exécute aussi commonTest sur la cible Android : les tests de la
+        // logique partagée tournent donc dans le même environment que l'app.
         withHostTest {}
 
-        compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_17)
-        }
-    }
-
-    jvm("desktop") {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
         }
