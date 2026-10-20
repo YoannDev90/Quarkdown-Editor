@@ -59,23 +59,29 @@ android {
     // but different content: without the exclusion, mergeDebugJavaResource fails.
     packaging {
         resources {
-            excludes += setOf(
-                "META-INF/LICENSE",
-                "META-INF/LICENSE.txt",
-                "META-INF/LICENSE.md",
-                "META-INF/NOTICE",
-                "META-INF/NOTICE.txt",
-                "META-INF/NOTICE.md",
-                "META-INF/DEPENDENCIES",
-                "META-INF/INDEX.LIST",
-                "about.html",
-            )
+            excludes +=
+                setOf(
+                    "META-INF/LICENSE",
+                    "META-INF/LICENSE.txt",
+                    "META-INF/LICENSE.md",
+                    "META-INF/NOTICE",
+                    "META-INF/NOTICE.txt",
+                    "META-INF/NOTICE.md",
+                    "META-INF/DEPENDENCIES",
+                    "META-INF/INDEX.LIST",
+                    "about.html",
+                )
         }
     }
 
     sourceSets {
         getByName("main") {
-            assets.srcDir(layout.buildDirectory.dir("generated/assets").get().asFile)
+            assets.srcDir(
+                layout.buildDirectory
+                    .dir("generated/assets")
+                    .get()
+                    .asFile,
+            )
         }
     }
 }
@@ -96,9 +102,11 @@ val copyTreeSitterQueries by tasks.registering {
     doLast {
         val dir = outputDir.get().asFile
         dir.mkdirs()
-        grammarRoot.resolve("tree-sitter-quarkdown/queries/highlights.scm")
+        grammarRoot
+            .resolve("tree-sitter-quarkdown/queries/highlights.scm")
             .copyTo(dir.resolve("highlights.scm"), overwrite = true)
-        grammarRoot.resolve("tree-sitter-quarkdown-inline/queries/highlights.scm")
+        grammarRoot
+            .resolve("tree-sitter-quarkdown-inline/queries/highlights.scm")
             .copyTo(dir.resolve("highlights_inline.scm"), overwrite = true)
     }
 }
@@ -134,7 +142,7 @@ tasks.named("preBuild") {
 }
 
 dependencies {
-    // Pure logic shared between Android ⇄ desktop (editor/diff/files/document/settings).
+    // Logique pure partagée (editor/diff/files/document/settings).
     implementation(project(":core"))
 
     implementation(libs.androidx.core.ktx)

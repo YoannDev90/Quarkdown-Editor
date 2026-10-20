@@ -29,14 +29,6 @@ run = "./gradlew assembleRelease"
 description = "Build debug APK"
 run = "./gradlew assembleDebug"
 
-[tasks.build-desktop]
-description = "Build desktop release"
-run = "./gradlew :desktop:assemble"
-
-[tasks.run-desktop]
-description = "Build + run desktop app"
-run = "./gradlew :desktop:run"
-
 [tasks.clean]
 description = "Clean Gradle outputs"
 run = "./gradlew clean"
@@ -44,8 +36,8 @@ run = "./gradlew clean"
 # ── Quality ──────────────────────────────────────────────────────────
 
 [tasks.test]
-description = "Run unit tests"
-run = "./gradlew testDebugUnitTest"
+description = "Run unit tests (app + core)"
+run = "./gradlew testDebugUnitTest :core:allTests"
 
 [tasks.lint]
 description = "Run Android lint"
@@ -53,16 +45,16 @@ run = "./gradlew lintDebug"
 
 [tasks.ktlint]
 description = "Check Kotlin formatting (read-only)"
-run = "ktlint"
+run = "ktlint \"core/**/*.kt\" \"core/build.gradle.kts\" \"app/src/**/*.kt\" \"app/build.gradle.kts\" \"build.gradle.kts\" \"settings.gradle.kts\""
 
 [tasks.format]
 description = "Fix Kotlin formatting in place"
-run = "ktlint --format"
+run = "ktlint --format \"core/**/*.kt\" \"core/build.gradle.kts\" \"app/src/**/*.kt\" \"app/build.gradle.kts\" \"build.gradle.kts\" \"settings.gradle.kts\""
 
 [tasks.check]
 description = "Everything CI runs: format check, tests, lint"
 depends = ["ktlint"]
-run = "./gradlew testDebugUnitTest lintDebug"
+run = "./gradlew testDebugUnitTest :core:allTests lintDebug"
 
 # ── Device ───────────────────────────────────────────────────────────
 

@@ -29,21 +29,22 @@ if (!quarkdownDir.resolve("settings.gradle.kts").isFile) {
 
 includeBuild(quarkdownDir.path) {
     dependencySubstitution {
-        val modules = listOf(
-            "quarkdown-core",
-            "quarkdown-stdlib",
-            "quarkdown-html",
-            "quarkdown-lsp",
-            "quarkdown-install-layout-navigator",
-            "quarkdown-markdown",
-            "quarkdown-plaintext",
-            "quarkdown-template",
-            "quarkdown-interaction",
-            "quarkdown-quarkdoc-reader",
-        )
+        val modules =
+            listOf(
+                "quarkdown-core",
+                "quarkdown-stdlib",
+                "quarkdown-html",
+                "quarkdown-lsp",
+                "quarkdown-install-layout-navigator",
+                "quarkdown-markdown",
+                "quarkdown-plaintext",
+                "quarkdown-template",
+                "quarkdown-interaction",
+                "quarkdown-quarkdoc-reader",
+            )
         for (name in modules) {
             substitute(module("com.quarkdown:$name")).using(project(":$name"))
-            substitute(module("com.quarkdown:${name}-jvm")).using(project(":$name"))
+            substitute(module("com.quarkdown:$name-jvm")).using(project(":$name"))
         }
     }
 }
@@ -51,4 +52,3 @@ includeBuild(quarkdownDir.path) {
 rootProject.name = "Quarkdown"
 include(":core")
 include(":app")
-include(":desktop")
