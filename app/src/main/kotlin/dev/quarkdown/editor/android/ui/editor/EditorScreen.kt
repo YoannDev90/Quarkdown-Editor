@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -61,6 +60,7 @@ import dev.quarkdown.editor.android.ui.editor.core.computeLineNumbers
 import dev.quarkdown.editor.android.ui.editor.diff.DiffPanel
 import dev.quarkdown.editor.android.ui.theme.LocalEditorAutoClose
 import dev.quarkdown.editor.android.ui.theme.LocalEditorAutoIndent
+import dev.quarkdown.editor.android.ui.theme.LocalEditorFontFamily
 import dev.quarkdown.editor.android.ui.theme.LocalEditorFontSize
 import dev.quarkdown.editor.android.ui.theme.LocalEditorMinimap
 import dev.quarkdown.editor.android.ui.theme.LocalEditorWordWrap
@@ -92,6 +92,7 @@ fun EditorScreen(
     val definitionChoices by lspViewModel.definitionChoices.collectAsStateWithLifecycle()
     val lspSymbols by lspViewModel.symbols.collectAsStateWithLifecycle()
     val symbolsVisible by lspViewModel.symbolsVisible.collectAsStateWithLifecycle()
+    val fileReference by lspViewModel.fileReference.collectAsStateWithLifecycle()
 
     // EXTENSION (plan 3) : cœur de l'éditeur.
     val undoRedo = remember { UndoRedoManager() }
@@ -157,6 +158,14 @@ fun EditorScreen(
 
     val colors = MaterialTheme.colorScheme
 
+    // Référence de fichier (`.read {…}`) : la « définition » est dans un autre
+    // document, on l'ouvre dans un onglet.
+    LaunchedEffect(fileReference) {
+        val reference = fileReference ?: return@LaunchedEffect
+        viewModel.openReferencedFile(reference.path)
+        lspViewModel.consumeFileReference()
+    }
+
     // EXTENSION: coloration tree-sitter (sous-plan 2) en tête du
     // CompositeVisualTransformation, pour que les diagnostics restent prioritaires.
     val context = LocalContext.current
@@ -219,7 +228,7 @@ fun EditorScreen(
     val textMeasurer = rememberTextMeasurer()
     val fieldTextStyle =
         TextStyle(
-            fontFamily = FontFamily.Monospace,
+            fontFamily = LocalEditorFontFamily.current,
             fontSize = editorFontSize,
             lineHeight = editorLineHeight,
             color = colors.onSurface,
@@ -451,7 +460,7 @@ fun EditorScreen(
                                         modifier = Modifier.matchParentSize(),
                                         style =
                                             TextStyle(
-                                                fontFamily = FontFamily.Monospace,
+                                                fontFamily = LocalEditorFontFamily.current,
                                                 fontSize = editorFontSize,
                                                 lineHeight = editorLineHeight,
                                             ),

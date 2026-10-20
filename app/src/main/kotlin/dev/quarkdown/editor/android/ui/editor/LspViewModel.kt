@@ -12,6 +12,7 @@ import dev.quarkdown.editor.android.lsp.DocumentNavigator
 import dev.quarkdown.editor.android.lsp.QdLanguageService
 import dev.quarkdown.editor.android.lsp.contentText
 import dev.quarkdown.editor.document.DocumentIntentBus
+import dev.quarkdown.editor.document.DocumentReference
 import dev.quarkdown.editor.editor.insertedTrigger
 import dev.quarkdown.editor.platform.Logger
 import kotlinx.coroutines.CancellationException
@@ -70,6 +71,17 @@ data class HoverPopup(
 data class DefinitionChoice(
     val label: String,
     val location: Location,
+)
+
+/**
+ * Demande d'ouverture d'un fichier référencé par le document (`.read {…}`).
+ *
+ * La « définition » d'une référence de fichier est dans un autre document :
+ * l'éditeur l'ouvre dans un onglet.
+ */
+data class FileReferenceRequest(
+    /** Chemin référencé, relatif au dossier de travail du compilateur. */
+    val path: String,
 )
 
 /**
@@ -152,6 +164,16 @@ class LspViewModel(
     /** True tant que la popup de symboles doit rester affichée. */
     private val _symbolsVisible = MutableStateFlow(false)
     val symbolsVisible: StateFlow<Boolean> = _symbolsVisible.asStateFlow()
+
+    /**
+     * Fichier référencé sous le curseur, à ouvrir dans un onglet (null sinon).
+     *
+     * Émis par [goToDefinition] quand le curseur est sur une référence de
+     * fichier (`.read {…}`, `.include {…}`, `.csv {…}`, `.bibliography {…}` ou
+     * un lien markdown vers un fichier local).
+     */
+    private val _fileReference = MutableStateFlow<FileReferenceRequest?>(null)
+    val fileReference: StateFlow<FileReferenceRequest?> = _fileReference.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -297,14 +319,24 @@ class LspViewModel(
     /**
      * Go-to-definition à la position LSP [position].
      *
-     * Interroge d'abord le serveur (`textDocument/definition`) ; s'il ne répond
-     * rien (non implémenté en v2.6.4), bascule sur le repli client intra-document
-     * ([DocumentNavigator.definitions] : ancres `](#id)` → titres, appel de
-     * fonction → autres occurrences). Seules les cibles du document courant sont
-     * retournées ; une cible externe déclenche un notice.
+     * Trois cas, dans l'ordre :
+     * 1. le curseur est sur une **référence de fichier** (`.read {…}`…) : la
+     *    définition est dans un autre document, l'ouverture est demandée à
+     *    l'éditeur via [fileReference] ;
+     * 2. le serveur répond (`textDocument/definition`) : cibles du document
+     *    courant, ou notice « fichier externe non supporté » ;
+     * 3. sinon le repli client intra-document ([DocumentNavigator.definitions] :
+     *    ancres `](#id)` → titres, appel de fonction → autres occurrences).
      */
     suspend fun goToDefinition(position: Position): List<Location> {
         val text = resolveText().orEmpty()
+        val offset = QdLanguageService.offsetAt(text, position.line, position.character)
+
+        DocumentReference.fileReferenceAt(text, offset)?.let { path ->
+            _fileReference.value = FileReferenceRequest(path)
+            return emptyList()
+        }
+
         val svc = service
         if (svc != null) push(svc, text)
         val serverLocations =
@@ -326,8 +358,12 @@ class LspViewModel(
             _notice.value = "Fichier externe non supporté"
             return emptyList()
         }
-        val offset = QdLanguageService.offsetAt(text, position.line, position.character)
         return DocumentNavigator.definitions(text, currentUri, offset)
+    }
+
+    /** Consomme la demande d'ouverture d'un fichier référencé. */
+    fun consumeFileReference() {
+        _fileReference.value = null
     }
 
     /** Symboles du document : serveur d'abord, puis repli [DocumentNavigator.symbols]. */

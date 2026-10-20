@@ -12,6 +12,7 @@ import dev.quarkdown.editor.android.document.RecentEntry
 import dev.quarkdown.editor.android.document.RecentStore
 import dev.quarkdown.editor.document.DocTab
 import dev.quarkdown.editor.document.DocumentIntentBus
+import dev.quarkdown.editor.document.DocumentReference
 import dev.quarkdown.editor.document.EditorConfigPrefs
 import dev.quarkdown.editor.document.applyEditorConfig
 import dev.quarkdown.editor.platform.ContextAssetLoader
@@ -326,6 +327,25 @@ class EditorViewModel(
             stashActiveTab()
             activateTab(id)
         }
+    }
+
+    /**
+     * Ouvre dans un onglet le fichier référencé par le document courant
+     * (`.read {…}`, `.include {…}`, `.csv {…}`, `.bibliography {…}`).
+     *
+     * La résolution est relative au dossier de travail du compilateur
+     * (`filesDir/documents`) : c'est là que le pipeline résout les chemins
+     * relatifs, et là que vivent les fichiers compagnons du document de
+     * démonstration. Un chemin qui sort de ce dossier est refusé.
+     */
+    fun openReferencedFile(path: String) {
+        val base = ContextAssetLoader(app).workingDirectory
+        val target = DocumentReference.resolve(File(base), path)
+        if (target == null) {
+            _lastError.value = "Fichier introuvable : $path"
+            return
+        }
+        openFromUri(Uri.fromFile(target))
     }
 
     /** Ouvre un onglet vierge « Sans titre » (uri null, buffer vide). Refus au-delà de 8. */
