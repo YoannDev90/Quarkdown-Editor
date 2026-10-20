@@ -33,6 +33,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # Seuls les sous-modules requis par le build sont initialisés : `tools`
+      # (android-tools) est privé et le GITHUB_TOKEN n'y a pas accès, ce qui
+      # ferait échouer un checkout `submodules: recursive`.
+      - name: Sous-modules du build
+        run: |
+          git submodule update --init --recursive -- \
+            quarkdown-src \
+            app/src/main/cpp/grammars/tree-sitter-quarkdown \
+            app/src/main/cpp/third_party/tree-sitter
+
       - name: JDK 21
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
