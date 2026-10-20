@@ -86,6 +86,78 @@ class AutoIndentTest : QuarkdownTest() {
     }
 
     @Test
+    fun `computeNewLine - citation imbriquee continue`() {
+        assertEquals("\n> > ", computeNewLine("> > quote", 9))
+        assertEquals("\n> > > ", computeNewLine("> > > quote", 11))
+    }
+
+    @Test
+    fun `computeNewLine - citation imbriquee avec indentation`() {
+        assertEquals("\n  > > ", computeNewLine("  > > quote", 11))
+    }
+
+    @Test
+    fun `computeNewLine - bloc de code - indentation du bloc`() {
+        val text = "```kotlin\nval x = 1"
+        assertEquals("\n", computeNewLine(text, text.length))
+    }
+
+    @Test
+    fun `computeNewLine - bloc de code indente - indentation conservee`() {
+        val text = "  ```kotlin\n  val x = 1"
+        assertEquals("\n  ", computeNewLine(text, text.length))
+    }
+
+    @Test
+    fun `computeNewLine - bloc de code - pas de continuation de liste`() {
+        val text = "```\n- fake list"
+        assertEquals("\n", computeNewLine(text, text.length))
+    }
+
+    @Test
+    fun `computeNewLine - bloc de code - indentation de contenu preservee`() {
+        val text = "```\n    deeply indented"
+        assertEquals("\n    ", computeNewLine(text, text.length))
+    }
+
+    @Test
+    fun `computeNewLine - fence fermante - le bloc se termine`() {
+        val text = "```\ncode\n```"
+        assertEquals("\n", computeNewLine(text, text.length))
+    }
+
+    @Test
+    fun `computeNewLine - fence fermante indentee`() {
+        val text = "  ```\n  code\n  ```"
+        assertEquals("\n  ", computeNewLine(text, text.length))
+    }
+
+    @Test
+    fun `computeNewLine - hors bloc de code apres fermeture`() {
+        val text = "```\ncode\n```\n- item"
+        assertEquals("\n- ", computeNewLine(text, text.length))
+    }
+
+    @Test
+    fun `computeNewLine - fence tildes`() {
+        val text = "~~~\ncode"
+        assertEquals("\n", computeNewLine(text, text.length))
+    }
+
+    @Test
+    fun `computeNewLine - fence longue refermee par une plus courte`() {
+        // ```` n'est pas refermé par ``` : le bloc reste ouvert.
+        val text = "````\n```\ncode"
+        assertEquals("\n", computeNewLine(text, text.length))
+    }
+
+    @Test
+    fun `computeNewLine - liste dans un bloc de code referme`() {
+        val text = "````\n```\ncode\n````"
+        assertEquals("\n", computeNewLine(text, text.length))
+    }
+
+    @Test
     fun `computeNewLine - indentation + puce`() {
         assertEquals("\n  - ", computeNewLine("  - item", 8))
     }

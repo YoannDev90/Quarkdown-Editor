@@ -12,8 +12,11 @@ private val UNORDERED_MARKER = Regex("""^([-*+])(\s+)""")
 /** Tâche : case `[ ]`/`[x]`/`[X]` juste après un marqueur de puce. */
 private val TASK_MARKER = Regex("""^(?:\d+[.)]|[-*+])\s+\[[ xX]\]\s+""")
 
-/** Blockquote : `>` suivi d'un espace optionnel. */
-private val BLOCKQUOTE_MARKER = Regex("""^>(\s?)""")
+/** Blockquote : un ou plusieurs `>`, chacun suivi d'une espace optionnelle. */
+private val BLOCKQUOTE_MARKER = Regex("""^(> ?)+""")
+
+/** Fence de bloc de code : 3+ accents graves ou tildes, chaîne d'information optionnelle. */
+private val FENCE_MARKER = Regex("""^(\s*)(`{3,}|~{3,})(.*)$""")
 
 /** Marqueur vide (liste/quote/tâche abandonnée à la Entrée). */
 private val EMPTY_MARKER = Regex("""^(\d+[.)]|[-*+]|>)(\s+\[[ xX]\])?\s*$""")
@@ -28,10 +31,14 @@ private val EMPTY_MARKER = Regex("""^(\d+[.)]|[-*+]|>)(\s+\[[ xX]\])?\s*$""")
  * - `- [ ] `/`- [x] ` → nouvelle case vide (`- [ ] `) ;
  * - `1. `/`2) ` → puce ordonnée incrémentée (`2. `, `3) `), case de tâche
  *   conservée si présente (`1. [ ] ` → `2. [ ] `) ;
- * - `> ` → blockquote continué ;
+ * - `> ` → blockquote continué, citations imbriquées comprises (`> > `) ;
  * - marqueur vide (ex. `- ` ou `- [ ]` sans contenu) → aucune continuation
  *   (la liste s'arrête) ;
  * - ligne vide → simple retour à la ligne, indentation seule.
+ *
+ * Dans un **bloc de code** (délimité par des fences), aucune continuation n'est
+ * appliquée : l'indentation du bloc est conservée, comme dans un éditeur de
+ * code.
  */
 fun computeNewLine(
     text: String,
@@ -40,7 +47,68 @@ fun computeNewLine(
     val pos = cursorPos.coerceIn(0, text.length)
     val lineStart = text.lastIndexOf('\n', pos - 1) + 1
     val lineBefore = text.substring(lineStart, pos)
+
+    // Dans un bloc de code : aucune continuation de liste, l'indentation du
+    // bloc est conservée (comme dans un éditeur de code). La fence fermante
+    // tapée par l'utilisateur ferme le bloc : la ligne suivante reste donc au
+    // niveau du bloc, pas plus profond.
+    fenceContext(text, pos)?.let { fence ->
+        val current = lineBefore.indentation()
+        val indent = if (current.length >= fence.indent.length) current else fence.indent
+        return "\n$indent"
+    }
+
     return "\n" + lineBefore.indentation() + lineBefore.listContinuation()
+}
+
+/**
+ * Bloc de code délimité par des fences, ouvert au curseur.
+ *
+ * @property marker marqueur d'ouverture (`` ``` ``, `~~~`…)
+ * @property indent indentation de la ligne d'ouverture
+ */
+private data class FenceContext(
+    val marker: String,
+    val indent: String,
+)
+
+/**
+ * Contexte de fence au curseur, ou null si le curseur n'est pas dans un bloc
+ * de code.
+ *
+ * Les fences sont comptées ligne à ligne depuis le début du document : une
+ * fence ouvrante (3+ accents graves ou tildes) ouvre le bloc, une fence
+ * fermante (mêmes caractères, au moins aussi longue, sans chaîne
+ * d'information) le referme. La ligne courante n'est pas prise en compte :
+ * elle n'est pas terminée.
+ */
+private fun fenceContext(
+    text: String,
+    cursorPos: Int,
+): FenceContext? {
+    var open: FenceContext? = null
+    val pos = cursorPos.coerceIn(0, text.length)
+    var lineStart = 0
+    while (lineStart < pos) {
+        val lineEnd = text.indexOf('\n', lineStart).let { if (it < 0) text.length else it }
+        val line = text.substring(lineStart, lineEnd)
+        val match = FENCE_MARKER.find(line)
+        if (match != null) {
+            val marker = match.groupValues[2]
+            val current = open
+            if (current == null) {
+                open = FenceContext(marker, match.groupValues[1])
+            } else if (marker[0] == current.marker[0] &&
+                marker.length >= current.marker.length &&
+                match.groupValues[3].isBlank()
+            ) {
+                open = null
+            }
+        }
+        if (lineEnd >= text.length) break
+        lineStart = lineEnd + 1
+    }
+    return open
 }
 
 /**
@@ -91,8 +159,10 @@ private fun String.listContinuation(): String {
         return "${match.groupValues[1]}${match.groupValues[2]}$task"
     }
     BLOCKQUOTE_MARKER.find(content)?.let { match ->
-        val space = match.groupValues[1].ifEmpty { " " }
-        return ">$space"
+        val prefix = match.value
+        // `>` seul → l'espace est ajouté (le markdown l'exige) ; sinon le
+        // préfixe est restitué tel quel (citations imbriquées `> > `).
+        return if (prefix.endsWith(">")) "> " else prefix
     }
     return ""
 }
