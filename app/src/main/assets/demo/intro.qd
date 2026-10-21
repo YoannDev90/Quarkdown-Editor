@@ -1,0 +1,8 @@
+### A file included by `.include`
+
+This paragraph lives in `intro.qd`: it was pulled into the main document by `.include {intro.qd}`. Included files share their context with the caller, so the function below is callable from the main document.
+
+.function {badge}
+    text:
+    .box {.text} type:{tip}
+        Defined in `intro.qd`, called from the main document.

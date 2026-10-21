@@ -1,2 +1,2 @@
 .var {x} {42}
-La somme 40 + 2 fait .sum {40} {2}.
+The sum 40 + 2 is .sum {40} {2}.

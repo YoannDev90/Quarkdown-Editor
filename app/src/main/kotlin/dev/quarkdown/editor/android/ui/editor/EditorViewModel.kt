@@ -34,8 +34,26 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Assets du document de demonstration emballé dans l'APK (chemins relatifs a `documents/`). */
-private val DEMO_ASSETS = listOf("demo/demo.qd", "demo/demo.txt", "demo/demo.csv", "demo/demo.bib")
+/** Asset du document de demonstration principal (renommé `document.qd` au seeding). */
+private const val DEMO_MAIN_ASSET = "demo/demo.qd"
+
+/**
+ * Assets du document de demonstration emballé dans l'APK (chemins relatifs a `documents/`).
+ * Le fichier principal devient `document.qd` ; les compagnons (.txt, .csv, .bib, .json,
+ * .qd inclus) gardent leur nom pour que les chemins relatifs du demo restent valides.
+ */
+private val DEMO_ASSETS =
+    listOf(
+        DEMO_MAIN_ASSET,
+        "demo/intro.qd",
+        "demo/glossary.qd",
+        "demo/credits.qd",
+        "demo/appendix.qd",
+        "demo/demo.txt",
+        "demo/demo.csv",
+        "demo/demo.bib",
+        "demo/data.json",
+    )
 
 private val demoSeedLock = Any()
 
@@ -54,12 +72,15 @@ private fun seedDemoIfNeeded(
         val loader = ContextAssetLoader(application)
         val directory = documentFile.parentFile ?: return
         for (assetPath in DEMO_ASSETS) {
-            val target =
-                File(
-                    directory,
-                    documentFile.name.takeIf { assetPath.endsWith(".qd") }
-                        ?: assetPath.substringAfterLast('/'),
-                )
+            // Seul l'asset principal devient `document.qd` ; les autres .qd
+            // (fichiers inclus/sous-document) gardent leur nom de base.
+            val name =
+                if (assetPath == DEMO_MAIN_ASSET) {
+                    documentFile.name
+                } else {
+                    assetPath.substringAfterLast('/')
+                }
+            val target = File(directory, name)
             loader.open(assetPath).use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }

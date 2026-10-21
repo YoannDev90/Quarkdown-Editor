@@ -1,0 +1,9 @@
+# Appendix
+
+This page is a **subdocument**: it is referenced by a `.qd` link from the main document and compiled as its own page.
+
+While it stands on its own, it inherits the theme and configuration of the document that links it.
+
+- Referenced from the main document
+- Part of the subdocument graph
+- Compiled separately

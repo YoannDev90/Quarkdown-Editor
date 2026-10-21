@@ -1,0 +1,5 @@
+### Glossary
+
+- **Include** -- splice another source file into the current one.
+- **Subdocument** -- a linked source compiled as its own page.
+- **Sandbox** -- how much of the caller's context an included file can see.

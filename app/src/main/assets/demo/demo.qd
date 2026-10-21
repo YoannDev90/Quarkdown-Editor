@@ -1,12 +1,12 @@
-.docname {Démonstration Quarkdown}
+.docname {Quarkdown Demonstration}
 .doctype {paged}
-.doclang {French}
+.doclang {English}
 .docauthor {Quarkdown Editor}
-.docdescription {Démonstration exhaustive des fonctionnalités de Quarkdown, de la syntaxe Markdown étendue aux fonctions de la bibliothèque standard.}
+.docdescription {An exhaustive demonstration of Quarkdown's features, from extended Markdown syntax to the standard library functions.}
 .dockeywords
     - quarkdown
     - markdown
-    - démonstration
+    - demonstration
     - typesetting
 
 .theme {paperwhite} layout:{latex}
@@ -19,10 +19,10 @@
     - equations: (1)
     - code: 1
     - footnotes: 1
-    - exemples: 1.a
+    - examples: 1.a
 
 .pagemargin {bottomcenter}
-    *Page .currentpage sur .totalpages*
+    *Page .currentpage of .totalpages*
 
 .pagemargin {bottomleft}
     *.lastheading depth:{1}*
@@ -30,65 +30,65 @@
 .captionposition {bottom}
 .paragraphstyle lineheight:{1.4} spacing:{1.2}
 
-.htmloptions title:{Démonstration Quarkdown} baseurl:{https://example.com}
+.htmloptions title:{Quarkdown Demonstration} baseurl:{https://example.com}
 
 .tableofcontents maxdepth:{2}
 
 # Introduction
 
 .center
-    #! Bienvenue dans la démonstration de Quarkdown
+    #! Welcome to the Quarkdown demonstration
 
-Ce document illustre **l'ensemble des fonctionnalités** de Quarkdown -- un dialecte de Markdown avec des *super-pouvoirs* -- compilé ici même par l'application Android Quarkdown.
+This document showcases **every feature** of Quarkdown -- a Markdown dialect with *superpowers* -- compiled right here by the Quarkdown Android app.
 
-Il combine la syntaxe Markdown classique[^1: Les notes de bas de page compactes sont définies **directement** à leur point d'appel.] avec un système de *fonctions*, des mises en page riches, du calcul, des diagrammes et bien plus encore.
+It combines classic Markdown syntax[^1: Compact footnotes are defined **directly** at their call site.] with a *function* system, rich layouts, computation, diagrams, and much more.
 
-La suite de la suite... voici les symboles typographiques automatiques : 5 -- 10, voici -- des tirets longs, ... des points de suspension, -> des flèches, <- des flèches inversées, => des implications, >= des inégalités, <= des inégalités, != des inégalités, +- des plus-moins, "guillemets", 'apostrophes', (C) droits d'auteur, (R) marques déposées, (TM) marques. Échappons un tiret : \->.
+On with the show... here are the automatic typographic symbols: 5 -- 10, here -- are em dashes, ... ellipses, -> arrows, <- reversed arrows, => implications, >= inequalities, <= inequalities, != inequalities, +- plus-minus, "double quotes", 'single quotes', (C) copyrights, (R) registered trademarks, (TM) marks. Let's escape a dash: \->.
 
-# Fondations Markdown
+# Markdown Foundations
 
-## Texte et mise en forme
+## Text and formatting
 
-Du **gras**, de l'*italique*, du ***gras italique***, du ~~barré~~, de l'`code en ligne`, un [lien externe](https://quarkdown.com), un lien automatique <https://quarkdown.org>, et une référence [référence][ref1].
+Some **bold**, some *italic*, some ***bold italic***, some ~~strikethrough~~, some `inline code`, an [external link](https://quarkdown.com), an automatic link <https://quarkdown.org>, and a reference [link][ref1].
 
-[ref1]: https://quarkdown.com "Lien de référence"
+[ref1]: https://quarkdown.com "Reference link"
 
-- Liste non ordonnée
-- Deuxième élément
-    - Imbrication possible
-- Tâche terminée
-- [x] Tâche à faire
+- Unordered list
+- Second item
+    - Nesting is possible
+- Completed task
+- [x] Task to do
 
-1. Liste ordonnée
-2. Deuxième élément
-3. Troisième élément
+1. Ordered list
+2. Second item
+3. Third item
 
-> Citation simple avec **formatage** et `code`.
+> Simple quote with **formatting** and `code`.
 
-> Tip: Les blockquotes peuvent être *typés* : Tip, Note, Warning et Important.
-> - Auteur de la citation
+> Tip: Blockquotes can be *typed*: Tip, Note, Warning, and Important.
+> - Quote author
 
 > [!WARNING]
-> La syntaxe GitHub `[!WARNING]` fonctionne aussi.
+> GitHub's `[!WARNING]` syntax works too.
 
-## Titres décoratifs et options
+## Decorative headings and options
 
-Un titre décoratif n'apparaît ni dans la numérotation ni dans la table des matières :
+A decorative heading appears neither in the numbering nor in the table of contents:
 
-##! Titre décoratif
+##! Decorative heading
 
-.heading {Titre avec options} depth:{2} ref:{heading-demo} foreground:{teal} fontvariant:{smallcaps} indexed:{yes}
+.heading {Heading with options} depth:{2} ref:{heading-demo} foreground:{teal} fontvariant:{smallcaps} indexed:{yes}
 
-## Sauts de ligne et espacement
+## Line breaks and spacing
 
-Première ligne .br
-Seconde ligne après un saut explicite.
+First line .br
+Second line after an explicit break.
 
 .whitespace
 
 ## Code
 
-```python "Fonction Fibonacci"
+```python "Fibonacci function"
 def fibonacci(n):
     if n <= 1:
         return n
@@ -100,215 +100,215 @@ def fibonacci(n):
         println("Hello, Quarkdown!")
     }
 
-Un appel *serré* : H{.text {2} script:{sub}}O et un code dynamique : .codespan {2 + 2 = .sum {2} {2}}.
+A *tight* call: H{.text {2} script:{sub}}O and dynamic code: .codespan {2 + 2 = .sum {2} {2}}.
 
-## Tableaux
+## Tables
 
-| Fonction    | Type     | Remarque          |
+| Function    | Type     | Note              |
 |:------------|:--------:|------------------:|
-| `.table`    | génération | par colonnes   |
-| `.tablebyrows` | génération | par lignes    |
-| `.tablesort`   | tri        | tri alphanumérique |
-"Tableau 1 : syntaxes de tableaux" {#tab-syntaxe}
+| `.table`    | generation | by columns     |
+| `.tablebyrows` | generation | by rows      |
+| `.tablesort`   | sorting    | alphanumeric sort |
+"Table 1: table syntaxes" {#tab-syntaxe}
 
-Il est possible de faire référence à .ref {tab-syntaxe} depuis n'importe où dans le document.
+It is possible to reference .ref {tab-syntaxe} from anywhere in the document.
 
-# Fonctions : le cœur de Quarkdown
+# Functions: the heart of Quarkdown
 
-## Syntaxe d'appel
+## Call syntax
 
-Appels positionnels et nommés : .multiply {6} by:{3} est égal à 18.
+Positional and named calls: .multiply {6} by:{3} equals 18.
 
-Arguments multilignes et imbrication : .divide {
+Multi-line arguments and nesting: .divide {
     .cos {.pi}
 } by:{
     .sum {2} {1}
 }
 
-Continuation de ligne (anti-slash) :
+Line continuation (backslash):
 
-.container alignment:{center} \
+ .container alignment:{center} \
            background:{hsl(214, 90, 61)} \
            padding:{0.4cm} \
            radius:{8px}
-    Ce conteneur utilise la continuation de ligne et des styles.
+    This container uses line continuation and styles.
 
-Chaînage d'appels (équivalent de `.sum {.subtract {.pow {3} {2}} {1}} {2}`) : .pow {3} {2}::subtract {1}::sum {2}.
+Call chaining (equivalent to `.sum {.subtract {.pow {3} {2}} {1}} {2}`): .pow {3} {2}::subtract {1}::sum {2}.
 
-Les appels imbriqués fonctionnent aussi : .multiply {.pow {3} to:{2}} by:{.pi}::truncate {3}.
+Nested calls work too: .multiply {.pow {3} to:{2}} by:{.pi}::truncate {3}.
 
 ## Variables
 
-.var {langage} {Quarkdown}
-Salut, **.langage** ! La variable se réaffecte :
-.langage {Markdown+}
-Maintenant le langage est **.langage**.
+.var {language} {Quarkdown}
+Hi, **.language** ! The variable is reassigned:
+.language {Markdown+}
+Now the language is **.language**.
 
-.var {compteur} {1}
-.compteur {.compteur::sum {41}}
-Le compteur vaut **.compteur**.
+.var {counter} {1}
+.counter {.counter::sum {41}}
+The counter is **.counter**.
 
-## Fonctions utilisateur
+## User-defined functions
 
-.function {saluer}
+.function {greet}
     to from?:
-    Bonjour **.to**, envoyé par .from::otherwise {l'univers} !
+    Hello **.to**, sent by .from::otherwise {the universe} !
 
-.saluer {monde}
-.saluer {monde} from:{Quarkdown}
+.greet {world}
+.greet {world} from:{Quarkdown}
 
-.function {aire}
-    largeur hauteur:
-    .multiply {.largeur} by:{.hauteur}
+.function {area}
+    width height:
+    .multiply {.width} by:{.height}
 
-L'aire d'un rectangle 4×2 fait **.aire {4} {2}**.
+The area of a 4×2 rectangle is **.area {4} {2}**.
 
-## Extension de fonctions
+## Function extension
 
-.function {salutations}
-    nom:
-    Salut, .nom !
+.function {greetings}
+    name:
+    Hi, .name !
 
-.extend {salutations}
+.extend {greetings}
     .super::uppercase
 
-Les .salutations {amis} sont désormais en majuscules.
+The .greetings {friends} are now in uppercase.
 
-.extend {salutations} where:{nom: .nom::equals {Quarkdown}}
-    nom:
-    .super nom:{.nom::uppercase}
+.extend {greetings} where:{name: .name::equals {Quarkdown}}
+    name:
+    .super name:{.name::uppercase}
 
-Et .salutations {Quarkdown} gagne un traitement conditionnel.
+And .greetings {Quarkdown} gets conditional treatment.
 
-## Conditionnels et booléens
+## Conditionals and booleans
 
 .if {yes}
-    La condition **yes** est vraie.
+    The **yes** condition is true.
 
 .ifnot {.iseven {3}}
-    3 n'est pas pair.
+    3 is not even.
 
 .let {.iseven {4}}
     condition:
     .if {.condition}
-        4 est pair !
+        4 is even !
     .ifnot {.condition}
-        4 est impair !
+        4 is odd !
 
-Opérateurs booléens : .not {no}, .isgreater {5} than:{3}, .islower {2} than:{8}, .isequal {3} to:{3}.
+Boolean operators: .not {no}, .isgreater {5} than:{3}, .islower {2} than:{8}, .isequal {3} to:{3}.
 
-## Optionnalité (None)
+## Optionality (None)
 
 .var {nickname} {.none}
-Le surnom est .nickname::otherwise {absent}.
+The nickname is .nickname::otherwise {absent}.
 
 .var {num} {4}
-.num::takeif {x: .x::iseven}::ifpresent {est pair}::otherwise {est impair}
+.num::takeif {x: .x::iseven}::ifpresent {is even}::otherwise {is odd}
 
-## Boucles et plages
+## Loops and ranges
 
 .foreach {2..5}
     n:
-    Le nombre **.n** au carré vaut **.n::pow {2}**.
+    The number **.n** squared is **.n::pow {2}**.
 
 .repeat {3}
-    Itération **.1** via la fonction `repeat` (équivalent de `foreach {1..3}`).
+    Iteration **.1** via the `repeat` function (equivalent to `foreach {1..3}`).
 
 .row alignment:{spaceevenly} gap:{0.5cm}
     .foreach {1..4}
         .container background:{teal} padding:{0.2cm 0.4cm} radius:{4px} alignment:{center}
             .multiply {.1} by:{10}
 
-## Dictionnaires
+## Dictionaries
 
-.var {capitales}
+.var {capitals}
     .dictionary
         - France: Paris
-        - Italie: Rome
-        - Japon: Tokyo
+        - Italy: Rome
+        - Japan: Tokyo
 
-.foreach {.capitales}
-    pays ville:
-    - **.pays** -> .ville
+.foreach {.capitals}
+    country city:
+    - **.country** -> .city
 
 ## Collections
 
-.var {lettres}
+.var {letters}
     - C
     - A
     - B
 
-Les lettres triées : .lettres::sorted (première : .lettres::first, dernière : .lettres::last, taille : .lettres::size).
+The sorted letters: .letters::sorted (first: .letters::first, last: .letters::last, size: .letters::size).
 
-.var {nombres}
+.var {numbers}
     - 10
     - 20
     - 30
 
-Moyenne : .nombres::average -- somme : .nombres::sumall -- pair ? .nombres::first::iseven.
+Average: .numbers::average -- sum: .numbers::sumall -- even? .numbers::first::iseven.
 
-.var {couple} {.pair {clé} {valeur}}
-Le couple contient .couple::first et .couple::second.
+.var {couple} {.pair {key} {value}}
+The couple contains .couple::first and .couple::second.
 
-# Mathématiques
+# Mathematics
 
-## Opérations numériques
+## Numeric operations
 
-La racine carrée de 10 arrondie puis multipliée : .sqrt {10}::round::multiply {2}.
-Avec π : .pi::truncate {4}. Cosinus, sinus, tangente : .cos {.pi::divide {2}}, .sin {.pi}, .tan {0}.
+The square root of 10, rounded then multiplied: .sqrt {10}::round::multiply {2}.
+With π: .pi::truncate {4}. Cosine, sine, tangent: .cos {.pi::divide {2}}, .sin {.pi}, .tan {0}.
 
-## Formules TeX
+## TeX formulas
 
-En ligne : $ E = mc^2 $ est la relation masse-énergie.
+Inline: $ E = mc^2 $ is the mass-energy relation.
 
-Isolée sur sa ligne :
+On its own line:
 
 $ F(u) = \int^{+\infty}_{-\infty} f(x) e^{-i 2\pi x} dx $
 
-Bloc multiligne avec cross-réference :
+Multi-line block with cross-reference:
 
 $$$ {#pythagore}
 f(x) =
 \begin{cases}
-    0 & \text{si } x = 0 \\
-    1 & \text{si } x \neq 0
+    0 & \text{if } x = 0 \\
+    1 & \text{if } x \neq 0
 \end{cases}
 $$$
 
-La formule .ref {pythagore} est numérotée. On peut aussi appeler la primitive : .math {a^2 + b^2 = c^2}.
+The formula .ref {pythagore} is numbered. You can also call the primitive: .math {a^2 + b^2 = c^2}.
 
 .var {n} {5}
-Mathématiques avec évaluation de fonctions : .math
+Mathematics with function evaluation: .math
     f(.n) = .n::multiply {2} = .sum {.n} {.n}
 
-## Macros TeX
+## TeX macros
 
 .texmacro {\gradient} {\nabla}
 
 .texmacro {\sumlim}
     \sum_{#1}^{#2}
 
-Macro simple : $ \gradient f $ -- macro paramétrée : $ \sumlim{i=1}{n} a_i $.
+Simple macro: $ \gradient f $ -- parameterized macro: $ \sumlim{i=1}{n} a_i $.
 
-# Figures, images et diagrammes
+# Figures, images, and diagrams
 
-.figure caption:{Une figure personnalisée avec n'importe quel contenu.}
+.figure caption:{A custom figure with any content.}
     .container padding:{0.6cm} background:{hsl(214, 73, 96)} alignment:{center} radius:{8px}
         .text {Quarkdown} size:{large} weight:{bold} variant:{smallcaps} color:{white}
 
-## Diagrammes Mermaid
+## Mermaid diagrams
 
-.mermaid caption:{Un flowchart Mermaid avec appel de fonction intégré.}
+.mermaid caption:{A Mermaid flowchart with an embedded function call.}
     flowchart TD
         A([Start]) --> B{.sum {2} {3} = ?}
-        B -->|vrai| C[Correct]
-        B -->|faux| D[Erreur]
+        B -->|true| C[Correct]
+        B -->|false| D[Wrong]
         C --> E([End])
         D --> E
 
-## Graphiques XY
+## XY charts
 
-.xychart bars:{yes} x:{Mois} y:{Revenus} yrange:{100..} caption:{Histogramme mensuel.}
+.xychart bars:{yes} x:{Month} y:{Revenue} yrange:{100..} caption:{Monthly histogram.}
     - 250
     - 500
     - 350
@@ -317,47 +317,47 @@ Macro simple : $ \gradient f $ -- macro paramétrée : $ \sumlim{i=1}{n} a_i $.
     - 500
     - 600
 
-.xychart x:{Itération} y:{Valeur} caption:{Deux courbes : carrés et logarithmes.}
+.xychart x:{Iteration} y:{Value} caption:{Two curves: squares and logarithms.}
     .repeat {8}
         .1::pow {2}::divide {2}
 
     .repeat {8}
         .1::logn::multiply {8}
 
-# Tableaux avancés
+# Advanced tables
 
-## Tri, filtre et agrégation
+## Sorting, filtering, and aggregation
 
 .tablesort {2} order:{descending}
-    | Nom   | Âge | Ville  |
-    |-------|-----|--------|
-    | Lisa  | 32  | Lyon   |
-    | Mike  | 19  | Lille  |
-    | John  | 25  | Nantes |
-    "Tri descendant par âge" {#tab-tri}
+    | Name  | Age | City    |
+    |-------|-----|---------|
+    | Lisa  | 32  | Lyon    |
+    | Mike  | 19  | Lille   |
+    | John  | 25  | Nantes  |
+    "Descending sort by age" {#tab-sort}
 
 .tablefilter {2} {x: .x::isgreater {20}}
-    | Nom   | Âge | Ville  |
-    |-------|-----|--------|
-    | Lisa  | 32  | Lyon   |
-    | Mike  | 19  | Lille  |
-    | John  | 25  | Nantes |
-    "Seules les personnes majeures de plus de 20 ans" {#tab-filtre}
+    | Name  | Age | City    |
+    |-------|-----|---------|
+    | Lisa  | 32  | Lyon    |
+    | Mike  | 19  | Lille   |
+    | John  | 25  | Nantes  |
+    "Only people older than 20" {#tab-filter}
 
 .tablecompute {2} {x: .x::average::round}
-    | Nom   | Âge |
+    | Name  | Age |
     |-------|-----|
     | Lisa  | 32  |
     | Mike  | 19  |
     | John  | 25  |
-    "Moyenne calculée" {#tab-agg}
+    "Computed average" {#tab-agg}
 
-## Génération de tableaux
+## Table generation
 
 .var {headers}
-    - Nom
-    - Âge
-    - Ville
+    - Name
+    - Age
+    - City
 
 .tablebyrows {.headers}
     - - Ada
@@ -368,40 +368,40 @@ Macro simple : $ \gradient f $ -- macro paramétrée : $ \sumlim{i=1}{n} a_i $.
       - New York
     - - Alan
       - 41
-      - Londres
-    "Tableau généré depuis un itérable" {#tab-gen}
+      - London
+    "Table generated from an iterable" {#tab-gen}
 
-.var {colonnes}
+.var {columns}
     .tablecolumns
         | A | B |
         |---|---|
         | 1 | 2 |
         | 3 | 4 |
 
-Première valeur de la deuxième colonne : .colonnes::second::first.
+First value of the second column: .columns::second::first.
 
-# Mises en page
+# Layouts
 
-## Alignement
+## Alignment
 
 .center
-    Ce bloc est centré par `.center` (raccourci de `.align {center}`).
+    This block is centered by `.center` (shortcut for `.align {center}`).
 
 .align {end}
-    Ce bloc est aligné à droite par `.align {end}`.
+    This block is right-aligned by `.align {end}`.
 
-## Piles et grilles
+## Stacks and grids
 
 .row alignment:{spacearound} gap:{1cm}
     .container border:{teal} borderwidth:{1px} padding:{0.4cm} radius:{6px}
-        **Colonne A**
+        **Column A**
 
-        Deuxième paragraphe.
+        Second paragraph.
 
     .container border:{teal} borderwidth:{1px} padding:{0.4cm} radius:{6px}
-        **Colonne B**
+        **Column B**
 
-        Contenu empilé.
+        Stacked content.
 
 .grid columns:{3} gap:{0.4cm} alignment:{spacebetween}
     .container background:{lightgray} padding:{0.3cm} radius:{4px} alignment:{center} **G1**
@@ -412,18 +412,18 @@ Première valeur de la deuxième colonne : .colonnes::second::first.
 
     .container background:{lightgray} padding:{0.3cm} radius:{4px} alignment:{center} **G4**
 
-## Conteneur stylé
+## Styled container
 
 .container fullwidth:{yes} borderstyle:{dashed} border:{teal} padding:{0.6cm} fontsize:{medium} fontstyle:{italic} fontvariant:{smallcaps} radius:{8px} background:{hsl(214, 90, 96)}
-    C'est un conteneur entièrement stylé : bordure pointillée, coins arrondis, arrière-plan teinté, texte en petite capitale italique.
+    This is a fully styled container: dashed border, rounded corners, tinted background, italic small-caps text.
 
 ## Float
 
 .float {start}
     .container background:{teal} padding:{0.4cm} radius:{6px} foreground:{white}
-        **Flottant**
+        **Float**
 
-        À gauche.
+        On the left.
 
 .loremipsum
 
@@ -431,44 +431,37 @@ Première valeur de la deuxième colonne : .colonnes::second::first.
 
 .clip {circle}
     .container padding:{1.6cm} background:{hsl(214, 90, 61)} alignment:{center} foreground:{white} radius:{50%}
-        .text {Rond !} weight:{bold}
+        .text {Round!} weight:{bold}
 
 ## Collapsible
 
-.collapse {Un bloc repliable. **Cliquez pour déplier !**}
-    Vous avez trouvé le contenu caché.
+.collapse {A collapsible block. **Click to expand!**}
+    You found the hidden content.
 
-    **Surprise !**
+    **Surprise!**
 
-.collapse {Un bloc ouvert par défaut.} open:{yes}
-    Ce contenu est visible sans clic.
+.collapse {A block open by default.} open:{yes}
+    This content is visible without clicking.
 
-## Paysage
+## Page breaks
 
-.landscape
-    Ce contenu s'affiche en orientation paysage dans une page portrait -- idéal pour les tableaux ou diagrammes larges.
-
-.whitespace
-
-## Sauts de page
-
-Voici la fin d'une page. .pagebreak
+Here is the end of a page. .pagebreak
 
 <<<
 
-La nouvelle page commence ici, après un saut `<<<` (équivalent de `.pagebreak`).
+The new page starts here, after a `<<<` break (equivalent to `.pagebreak`).
 
-# Éléments spéciaux
+# Special elements
 
-## Icônes et raccourcis
+## Icons and keybindings
 
-Quarkdown est sur .icon {github} et .icon {stars}. Appuyez sur .keybinding {Mod+K} ou .keybinding {Ctrl+plus}.
+Quarkdown is on .icon {github} and .icon {stars}. Press .keybinding {Mod+K} or .keybinding {Ctrl+plus}.
 
-## Émojis
+## Emojis
 
-Directement : 🪐 😍 -- ou par shortcode : .emoji {ringed-planet} .emoji {heart-eyes} -- avec variantes de teinte : .emoji {waving-hand~medium-dark} et .emoji {people-holding-hands~medium-light,medium-dark}.
+Directly: 🪐 😍 -- or via shortcode: .emoji {ringed-planet} .emoji {heart-eyes} -- with skin tone variants: .emoji {waving-hand~medium-dark} and .emoji {people-holding-hands~medium-light,medium-dark}.
 
-## Arborescence de fichiers
+## File tree
 
 .filetree
     - **src**
@@ -479,17 +472,17 @@ Directement : 🪐 😍 -- ou par shortcode : .emoji {ringed-planet} .emoji {hea
     - LICENSE
     - **README.md**
 
-## Texte formaté
+## Formatted text
 
-Un texte en .text {petites capitales} variant:{smallcaps}, en .text {GRAND} size:{large} case:{uppercase} weight:{bold}, .text {souligné et barré} decoration:{all}, .text {exposant} script:{sup} et .text {indice} script:{sub}.
+Some text in .text {small caps} variant:{smallcaps}, some in .text {LARGE} size:{large} case:{uppercase} weight:{bold}, .text {underlined and struck} decoration:{all}, .text {superscript} script:{sup} and .text {subscript} script:{sub}.
 
-Un lien généré par `.text` : .text {quarkdown.com} url:{https://quarkdown.com}.
+A link generated by `.text`: .text {quarkdown.com} url:{https://quarkdown.com}.
 
 ## Lorem ipsum
 
 .loremipsum
 
-# Localisation
+# Localization
 
 .localization name:{demo}
     - French
@@ -499,33 +492,33 @@ Un lien généré par `.text` : .text {quarkdown.com} url:{https://quarkdown.com
       - theorem: Theorem
       - proof: Proof
 
-.function {theoreme}
+.function {theorem}
     **.localize {demo:theorem}.**
 
-.theoreme Ce théorème utilise une table de localisation personnalisée, et les boîtes localisées ci-dessous aussi.
+.theorem This theorem uses a custom localization table, and so do the boxes below.
 
 .box type:{tip}
-    Boîte de type *astuce* dont le titre est localisé automatiquement.
+    A *tip* box whose title is automatically localized.
 
 .box type:{note}
-    Boîte de type *note*.
+    A *note* box.
 
 .box type:{warning}
-    Boîte de type *avertissement*.
+    A *warning* box.
 
-# Styles et extension d'éléments
+# Styles and element extension
 
 .extend {heading} where:{depth: .depth::equals {2}}
     .super background:{hsl(214, 90, 96)} padding:{2px 8px} radius:{4px}
 
-Tous les titres de niveau 2 ont désormais un fond coloré (extension conditionnelle du primitive `heading`).
+All level 2 headings now have a colored background (conditional extension of the `heading` primitive).
 
 .extend {link} where:{url: .url::startswith {https://}}
     content:
     .super
         .content .icon {box-arrow-up-right}
 
-Les liens externes affichent une icône grâce à l'extension du primitive `link` (voir [quarkdown.com](https://quarkdown.com)).
+External links display an icon thanks to the `link` primitive extension (see [quarkdown.com](https://quarkdown.com)).
 
 .extend {paragraph}
     content:
@@ -533,10 +526,10 @@ Les liens externes affichent une icône grâce à l'extension du primitive `link
         .content::match {[Qq]uarkdown}
             ***.1***
 
-Les occurrences de Quarkdown dans les paragraphes sont transformées par `.match`.
+Occurrences of Quarkdown in paragraphs are transformed by `.match`.
 
 .container classname:{demo-css}
-    Ce conteneur porte une classe CSS personnalisée.
+    This container carries a custom CSS class.
 
 .css
     .demo-css {
@@ -548,91 +541,126 @@ Les occurrences de Quarkdown dans les paragraphes sont transformées par `.match
 .cssproperties
     - block-margin: 10px
 
-# Données et fichiers
+# Data and files
 
-## Lecture de fichiers embarqués
+## Reading embedded files
 
 .code linenumbers:{no}
     .read {demo.txt}
 
-Le fichier `demo.txt` est chargé par `.read`, et son contenu affiché dynamiquement dans un bloc de code.
+The `demo.txt` file is loaded by `.read`, and its content is displayed dynamically inside a code block.
 
-## Données CSV
+## CSV data
 
-.csv {demo.csv} caption:{Données CSV chargées depuis le disque.}
+.csv {demo.csv} caption:{CSV data loaded from disk.}
 
 .tablesort {2} order:{descending}
     .csv {demo.csv}
 
-## Bibliographie
+## JSON data
 
-Citation intégrée .cite {einstein} -- et une citation combinée .cite {einstein, hawking}.
+.var {system} {.json {data.json}}
 
-.bibliography {demo.bib} style:{apa} title:{Références} breakpage:{no}
+The **.system::get {language}** v.system::get {version} model orbits .system::get {planets}::size planets:
 
-## Variable d'environnement
+.foreach {.system::get {planets}}
+    planet:
+    - **.planet::get {name}** -- .planet::get {moons} moon(s)
 
-Cette page a été compilée avec le shell .env {SHELL}::otherwise {inconnu} (`.env` renvoie `none` si la variable n'existe pas).
+## File names and listings
 
-# SEO et HTML
+The CSV companion is named .filename {demo.csv} (without extension: .filename {demo.csv} extension:{no}).
 
-.docdescription {Démonstration exhaustive des fonctionnalités de Quarkdown.}
+These are the source files sitting next to this document:
+
+.foreach {.listfiles {.} pattern:{.*\.(qd|json)} fullpath:{no} sortby:{name}}
+    file:
+    - .file
+
+## Bibliography
+
+Inline citation .cite {einstein} -- and a combined citation .cite {einstein, hawking}.
+
+.bibliography {demo.bib} style:{apa} title:{References} breakpage:{no}
+
+## Environment variable
+
+This page was compiled with the shell .env {SHELL}::otherwise {unknown} (`.env` returns `none` when the variable does not exist).
+
+# Multi-file projects
+
+Quarkdown documents can be split into multiple source files, either by **including** them or by linking them as **subdocuments**.
+
+## Including other files
+
+.include {intro.qd}
+
+The section above comes from `intro.qd`, spliced in by `.include`. Since included files share the caller's context by default, the `.badge` function defined there works right here:
+
+.badge {Shared functions across files}
+
+For a larger number of files, `.includeall` takes a list:
+
+.includeall
+    - glossary.qd
+    - credits.qd
+
+Sandboxing the shared context is possible via `.include {intro.qd} sandbox:{scope}` or `sandbox:{subdocument}`.
+
+## Subdocuments
+
+A regular link to a `.qd` file makes it a **subdocument**: an independent page sharing the same theme and setup, reachable from this one.
+
+- [Appendix](appendix.qd)
+
+The knowledge graph formed by subdocuments can be visualized with `.subdocumentgraph`:
+
+.subdocumentgraph
+
+# SEO and HTML
+
+.docdescription {An exhaustive demonstration of Quarkdown's features.}
 
 .llmstxt markdownavailable:{no}
-    Démonstration des fonctionnalités de Quarkdown pour l'application Android.
+    A demonstration of Quarkdown features for the Android app.
 
-Le titre HTML personnalisé est défini via `.htmloptions title:{...}`, la description via `.docdescription` et les mots-clés via `.dockeywords`. La fonction `.llmstxt` génère le point d'entrée `llms.txt` pour les agents LLM.
+The custom HTML title is set via `.htmloptions title:{...}`, the description via `.docdescription`, and the keywords via `.dockeywords`. The `.llmstxt` function generates the `llms.txt` entry point for LLM agents.
 
-# Numérotation personnalisée
+# Custom numbering
 
-.numbered {exemples}
+.numbered {examples}
     number:
-    **Exemple .number :** c'est un élément numéroté personnalisé, référençable par `ref`.
+    **Example .number :** this is a custom numbered element, referenceable via `ref`.
 
-.numbered {exemples}
+.numbered {examples}
     number:
-    **Exemple .number :** un second élément numéroté, toujours avec la clé `exemples`.
+    **Example .number :** a second numbered element, still using the `examples` key.
 
-Il est possible de référencer le premier via un identifiant posé manuellement sur un autre élément.
+It is possible to reference the first one via an identifier manually placed on another element.
 
-# Contenu HTML brut
+# Raw HTML content
 
-En dernier recours, `.html` injecte du HTML non assaini : .html {<mark>texte surligné</mark>}.
+As a last resort, `.html` injects unsanitized HTML: .html {<mark>highlighted text</mark>}.
 
-Le Markdown brut peut être réinjecté via `.markdown` :
+Raw Markdown can be re-injected via `.markdown`:
 
 .markdown
-    - élément généré par `.markdown`
-    - **formatage** et `code` inclus
-
-# Diapositives (fonctions slides)
-
-Les fonctions suivantes ne s'activent que dans un document de type `slides` (`.doctype {slides}`) -- leur appel dans un document `paged` est une erreur compilée, elles sont donc montrées ici sous forme de source :
-
-```markdown
-.slides transition:{zoom} speed:{fast} controls:{yes} speakernotes:{no}
-
-.fragment
-    Ce contenu apparaît progressivement (fragment de diapositive).
-
-.fragment behavior:{hide}
-    Ce contenu disparaît à l'interaction suivante.
-
-.speakernote
-    Note de l'orateur, visible avec la touche `S` dans la speaker view.
-```
+    - item generated by `.markdown`
+    - **formatting** and `code` included
 
 # Conclusion
 
-Le présent document a parcouru :
+This document has covered:
 
-- la méta-informations et le thème ;
-- les fondations Markdown et les extensions de texte ;
-- le système de fonctions complet (variables, lambdas, contrôle de flux) ;
-- les mathématiques TeX et numériques ;
-- les diagrammes et graphiques ;
-- les tableaux avancés ;
-- les mises en page et le stylisme ;
-- la localisation, les données et le SEO.
+- metadata and the theme ;
+- Markdown foundations and text extensions ;
+- the complete function system (variables, lambdas, control flow) ;
+- TeX and numeric mathematics ;
+- diagrams and charts ;
+- advanced tables ;
+- layouts and styling ;
+- localization, data, and files (`.read`, `.csv`, `.json`, `.include`) ;
+- multi-file projects: inclusions and subdocuments ;
+- SEO and HTML.
 
-.totalpages pages au total, compilées par Quarkdown 2.5.1 pour Android.
+.totalpages pages in total, compiled by Quarkdown 2.5.1 for Android.
