@@ -101,6 +101,28 @@ fun QuarkdownApp() {
     var showTree by rememberSaveable { mutableStateOf(false) }
     var treeRoot by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // Workspace par défaut : le dossier interne (`filesDir/documents`, peuplé
+    // des assets `demo/`) est inaccessible au sélecteur SAF, il est ouvert en
+    // racine `file://` ici. La racine n'est fixée qu'après la restauration de
+    // l'arbre SAF mémorisé : « Dossier… » / « Parcourir… » prime s'il existe,
+    // sinon l'arbre du workspace s'affiche au démarrage.
+    val workspaceRoot =
+        remember(editorViewModel.documentFile) {
+            editorViewModel.documentFile
+                .parentFile
+                ?.let {
+                    android.net.Uri
+                        .fromFile(it)
+                        .toString()
+                }
+        }
+    val treeRestored by editorViewModel.treeRestored.collectAsStateWithLifecycle()
+    LaunchedEffect(treeRestored, persistedTree, workspaceRoot) {
+        if (!treeRestored || treeRoot != null) return@LaunchedEffect
+        treeRoot = persistedTree ?: workspaceRoot
+        if (treeRoot != null) showTree = true
+    }
+
     // Launchers SAF : ouvrir un fichier, un dossier (arbre), enregistrer le
     // buffer sous un nouveau fichier (« Enregistrer sous… »).
     val openLauncher =
@@ -324,7 +346,12 @@ fun QuarkdownApp() {
             modifier = Modifier.zIndex(40f),
         )
 
-        // Arbre SAF plein écran : tap fichier = nouvel onglet, arrière = remontée.
+        // Retour à la racine de l'arbre : ferme l'overlay (TreeOverlay gère
+        // la remontée tant que le fil d'Ariane a plus d'une étape, handler
+        // composé après celui-ci et donc prioritaire).
+        BackHandler(enabled = showTree) { showTree = false }
+
+        // Arbre plein écran : tap fichier = nouvel onglet, arrière = remontée.
         if (showTree && treeRoot != null) {
             TreeOverlay(
                 rootUri = treeRoot.orEmpty(),

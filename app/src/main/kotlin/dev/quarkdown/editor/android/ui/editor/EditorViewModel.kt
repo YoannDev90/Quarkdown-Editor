@@ -57,18 +57,27 @@ private val DEMO_ASSETS =
 
 private val demoSeedLock = Any()
 
+/** Vrai des que le demo de ce process a ete resynchronise (une seule ecriture par lancement). */
+private var demoSeededThisProcess = false
+
 /**
- * Installe `assets/demo/demo.qd` (+ fichiers compagnons) comme document par defaut,
- * si aucun document n'existe encore (ou s'il est vide). Les fichiers sont extraits
- * cote a cote dans `filesDir/documents/` pour que les chemins relatifs du demo
- * (`.read`, `.csv`, `.bibliography`) restent valides.
+ * Recopie les assets `demo/` (fichier principal renomme `document.qd`) dans
+ * `filesDir/documents/`, **a chaque lancement du process** : les assets APK
+ * gagnent toujours, une modification locale du demo est ecrasee. Les fichiers
+ * sont extraits cote a cote pour que les chemins relatifs du demo (`.read`,
+ * `.csv`, `.bibliography`) restent valides.
+ *
+ * Le garde [demoSeededThisProcess] evite une double ecriture dans le meme
+ * process (EditorViewModel et LspViewModel appellent tous deux
+ * [documentFileOf] a leur construction).
  */
-private fun seedDemoIfNeeded(
+private fun seedDemoAssets(
     application: Application,
     documentFile: File,
 ) {
     synchronized(demoSeedLock) {
-        if (documentFile.exists() && documentFile.length() > 0) return
+        if (demoSeededThisProcess && documentFile.exists() && documentFile.length() > 0) return
+        demoSeededThisProcess = true
         val loader = ContextAssetLoader(application)
         val directory = documentFile.parentFile ?: return
         for (assetPath in DEMO_ASSETS) {
@@ -93,7 +102,7 @@ internal fun documentFileOf(application: Application): File =
     File(ContextAssetLoader(application).workingDirectory)
         .apply { mkdirs() }
         .let { File(it, "document.qd") }
-        .also { seedDemoIfNeeded(application, it) }
+        .also { seedDemoAssets(application, it) }
 
 /** Message affiché quand le grant SAF d'un fichier a été révoqué (re-grant possible). */
 internal const val REGRANT_ERROR_MESSAGE = "Accès perdu au fichier — touchez pour redonner l'accès"
@@ -211,6 +220,14 @@ class EditorViewModel(
     /** Arbre SAF mémorisé et toujours granté (« Parcourir… » du menu Ouvrir). */
     private val _persistedTreeUri = MutableStateFlow<String?>(null)
     val persistedTreeUri: StateFlow<String?> = _persistedTreeUri.asStateFlow()
+
+    /**
+     * Vrai une fois [restorePersistedTree] executed : l'UI sait alors si un
+     * arbre SAF est disponible ou si elle doit retomber sur le workspace
+     * interne (racine `file://`).
+     */
+    private val _treeRestored = MutableStateFlow(false)
+    val treeRestored: StateFlow<Boolean> = _treeRestored.asStateFlow()
 
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
@@ -443,6 +460,15 @@ class EditorViewModel(
         registry.values.firstOrNull { it.uri == uriString }?.let {
             switchTab(it.id)
             return
+        }
+        // Le fallback démo édite déjà filesDir/documents/document.qd : ouvrir
+        // le même fichier depuis l'arbre bascule sur l'onglet existant plutôt
+        // que d'en créer un second qui écraserait le buffer au prochain save.
+        if (uri.scheme == "file" && uri.path == documentFile.path) {
+            registry.values.firstOrNull { it.ownsFallback }?.let {
+                switchTab(it.id)
+                return
+            }
         }
         if (!reserveTabSlot()) return
         viewModelScope.launch {
@@ -767,6 +793,7 @@ class EditorViewModel(
                 }
             }
         _persistedTreeUri.value = treeUri
+        _treeRestored.value = true
     }
 
     /**
