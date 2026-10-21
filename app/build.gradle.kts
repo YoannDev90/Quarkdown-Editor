@@ -102,12 +102,26 @@ val copyTreeSitterQueries by tasks.registering {
     doLast {
         val dir = outputDir.get().asFile
         dir.mkdirs()
-        grammarRoot
-            .resolve("tree-sitter-quarkdown/queries/highlights.scm")
-            .copyTo(dir.resolve("highlights.scm"), overwrite = true)
-        grammarRoot
-            .resolve("tree-sitter-quarkdown-inline/queries/highlights.scm")
-            .copyTo(dir.resolve("highlights_inline.scm"), overwrite = true)
+        // ktreesitter parses `#set!` itself and only accepts a literal string key:
+        // the upstream MDeiml form with a capture key, e.g. `(#set! @_label url @_url)`,
+        // throws QueryError$Predicate while building the Query, which makes
+        // createEngine return null and silently disables all highlighting.
+        // The runtime also mis-splits predicate steps after a `#any-of?`: the next
+        // predicate in the same pattern gains one phantom argument (a following
+        // `(#set! conceal " ")` is rejected as "got 3"). Compose ignores these
+        // settings/guards anyway (conceal, link properties), so drop the
+        // incompatible predicates at copy time.
+        val captureKeyedSet = Regex("""\(#set!\s+@\S+\s+[^)]*\)""")
+        val anyOf = Regex("""\(#any-of\?\s+[^)]*\)""")
+        val queries =
+            listOf(
+                "tree-sitter-quarkdown/queries/highlights.scm" to "highlights.scm",
+                "tree-sitter-quarkdown-inline/queries/highlights.scm" to "highlights_inline.scm",
+            )
+        for ((source, target) in queries) {
+            val text = grammarRoot.resolve(source).readText()
+            dir.resolve(target).writeText(text.replace(captureKeyedSet, "").replace(anyOf, ""))
+        }
     }
 }
 

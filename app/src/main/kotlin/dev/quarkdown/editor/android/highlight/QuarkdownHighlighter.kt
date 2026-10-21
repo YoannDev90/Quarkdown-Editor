@@ -9,6 +9,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import dev.quarkdown.editor.android.treesitter.Native
+import dev.quarkdown.editor.platform.Logger
 import io.github.treesitter.ktreesitter.InputEdit
 import io.github.treesitter.ktreesitter.Language
 import io.github.treesitter.ktreesitter.Node
@@ -74,6 +75,9 @@ class QuarkdownHighlighter(
                     .use { it.readText() }
             Engine(Parser(loaded), Query(loaded, source))
         } catch (e: Exception) {
+            // A rejected query must stay visible: a null engine silently kills
+            // every style in the editor (see the `#set!` capture-key incident).
+            Logger.e("QuarkdownHighlighter", "Failed to load query asset: $asset", e)
             null
         }
 
