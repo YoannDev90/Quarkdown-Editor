@@ -183,6 +183,14 @@ class EditorViewModel(
             .map { it.text }
             .stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
+    /**
+     * Texte d'un onglet **quelconque**, pour la preview d'un onglet non
+     * sélectionné : [text] ne porte que l'onglet actif. Le buffer du projet
+     * n'est pas forcément synchro avec [_value] (édit en cours), d'où la
+     * priorité donnée à [_value] quand [tabId] est l'onglet actif.
+     */
+    fun textOf(tabId: String): String? = if (tabId == _activeTabId.value) _value.value.text else registry[tabId]?.text
+
     private val _isSaved = MutableStateFlow(true)
     val isSaved: StateFlow<Boolean> = _isSaved.asStateFlow()
 

@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -72,11 +73,12 @@ import dev.quarkdown.editor.android.ui.settings.SettingsScreen
 import dev.quarkdown.editor.document.DocTab
 
 /**
- * Racine de l'application : bascule éditeur <-> preview, onglets, arbre SAF.
+ * Racine de l'application : onglets éditeur + onglets Aperçu, arbre SAF.
  *
- * Le basculement vit ici plutôt que dans [EditorScreen], dont la top bar est
- * occupée par la barre d'état LSP : ainsi la coloration et les overlays LSP
- * ne sont jamais perturbés par l'ajout de la preview.
+ * La preview vit ici sous forme d'**onglet** par document (un second chip dans
+ * [TabBar], lié au tab source) plutôt que dans [EditorScreen], dont la top bar
+ * est occupée par la barre d'état LSP : ainsi la coloration et les overlays
+ * LSP ne sont jamais perturbés par l'ajout de la preview.
  */
 @Composable
 fun QuarkdownApp() {
@@ -94,7 +96,10 @@ fun QuarkdownApp() {
     val regrantRequest by editorViewModel.regrantRequest.collectAsStateWithLifecycle()
     val previewState by previewViewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    var showPreview by rememberSaveable { mutableStateOf(false) }
+    var previewFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewTabs by rememberSaveable(stateSaver = listSaver({ it }, { it })) {
+        mutableStateOf<List<String>>(emptyList())
+    }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showRecents by rememberSaveable { mutableStateOf(false) }
     var showTree by rememberSaveable { mutableStateOf(false) }
@@ -194,21 +199,48 @@ fun QuarkdownApp() {
         }
     }
 
-    // Reprise / abandon de la compilation selon la visibilité de l'aperçu.
-    LaunchedEffect(showPreview) {
-        if (showPreview) {
-            previewViewModel.onVisible(text)
-        } else {
+    // Un onglet Aperçu est lié au document dont il rend le texte : [previewFor]
+    // est l'onglet source affiché, [previewTabs] les documents ayant un onglet
+    // Aperçu ouvert. Un onglet source disparu (fermé) rend la vue nulle.
+    val previewSource = previewFor?.takeIf { id -> tabs.any { it.id == id } }
+    val showPreview = previewSource != null
+
+    // Ouvre (ou active) l'onglet Aperçu du document [docId] : le tab source
+    // devient l'onglet actif du VM, condition pour que `text`/LSP/autosave
+    // portent sur son buffer pendant l'affichage de l'aperçu.
+    fun openPreviewFor(docId: String?) {
+        if (docId == null) return
+        if (docId !in previewTabs) previewTabs = previewTabs + docId
+        if (activeTabId != docId) editorViewModel.switchTab(docId)
+        previewFor = docId
+    }
+
+    // Reprise / abandon de la compilation selon l'onglet Aperçu affiché
+    // (recalcul aussi si l'aperçu change de document source).
+    LaunchedEffect(previewSource) {
+        if (previewSource == null) {
             previewViewModel.onHidden()
+        } else {
+            previewViewModel.onVisible(editorViewModel.textOf(previewSource) ?: text)
         }
     }
 
     // Recompilation debouncee a chaque edition (no-op hors preview visible).
+    // La garde activeTabId == previewSource évite de recompiler avec le texte
+    // d'un autre onglet pendant la transition d'une bascule d'onglet.
     LaunchedEffect(text) {
-        if (showPreview) previewViewModel.onTextChanged(text)
+        if (previewSource != null && activeTabId == previewSource) {
+            previewViewModel.onTextChanged(text)
+        }
     }
 
-    BackHandler(enabled = showPreview) { showPreview = false }
+    // Ouverture programmatique d'un autre document (arbre, récents, intent)
+    // pendant l'aperçu : l'aperçu du document source est refermé.
+    LaunchedEffect(activeTabId) {
+        if (previewFor != null && activeTabId != previewFor) previewFor = null
+    }
+
+    BackHandler(enabled = showPreview) { previewFor = null }
     // Composé après le précédent : en priorité, le retour ferme les réglages.
     BackHandler(enabled = showSettings) { showSettings = false }
     // Composé en dernier : Compose donne la priorité au dernier handler actif,
@@ -262,8 +294,22 @@ fun QuarkdownApp() {
             TabBar(
                 tabs = tabs,
                 activeTabId = activeTabId,
-                onSelect = { editorViewModel.switchTab(it) },
-                onClose = { editorViewModel.closeTab(it) },
+                previewTabs = previewTabs,
+                previewFor = previewSource,
+                onSelect = { id ->
+                    previewFor = null
+                    editorViewModel.switchTab(id)
+                },
+                onPreview = { openPreviewFor(it) },
+                onClose = { id ->
+                    editorViewModel.closeTab(id)
+                    if (previewFor == id) previewFor = null
+                    previewTabs = previewTabs - id
+                },
+                onClosePreview = { id ->
+                    previewTabs = previewTabs - id
+                    if (previewFor == id) previewFor = null
+                },
                 onNew = { editorViewModel.newTab() },
             )
             Box(modifier = Modifier.weight(1f)) {
@@ -304,7 +350,12 @@ fun QuarkdownApp() {
 
         PreviewToggle(
             showPreview = showPreview,
-            onToggle = { showPreview = !showPreview },
+            onToggle =
+                if (showPreview) {
+                    { previewFor = null }
+                } else {
+                    { openPreviewFor(activeTabId) }
+                },
             modifier =
                 Modifier
                     .align(Alignment.BottomEnd)
@@ -400,13 +451,21 @@ private fun PreviewToggle(
  * d'actions fichier et l'éditeur — nom ellipsé, ● dirty, × fermeture, « + »
  * pour un nouvel onglet. Lecture seule de `tabs`/`activeTabId` : toute la
  * logique (plafond, flush, bascule) vit dans `EditorViewModel`.
+ *
+ * Un document doté d'un onglet Aperçu ouvert ([previewTabs]) reçoit un second
+ * onglet juste après lui (icône ▶) : sélectionner l'éditeur quitte l'aperçu,
+ * sélectionner l'aperçu rend le document source ([previewFor] = id source).
  */
 @Composable
 private fun TabBar(
     tabs: List<DocTab>,
     activeTabId: String?,
+    previewTabs: List<String>,
+    previewFor: String?,
     onSelect: (String) -> Unit,
+    onPreview: (String) -> Unit,
     onClose: (String) -> Unit,
+    onClosePreview: (String) -> Unit,
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -425,7 +484,7 @@ private fun TabBar(
         ) {
             tabs.forEach { tab ->
                 key(tab.id) {
-                    val active = tab.id == activeTabId
+                    val active = tab.id == activeTabId && previewFor == null
                     Surface(
                         color =
                             if (active) {
@@ -470,6 +529,56 @@ private fun TabBar(
                             }
                         }
                     }
+                    // Onglet Aperçu du document, juste après son éditeur.
+                    if (tab.id in previewTabs) {
+                        val previewActive = previewFor == tab.id
+                        Surface(
+                            color =
+                                if (previewActive) {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.padding(end = 4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.widthIn(max = 170.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .clickable { onPreview(tab.id) }
+                                            .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = tab.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(start = 4.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onClosePreview(tab.id) },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Fermer l'aperçu de ${tab.name}",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             TextButton(onClick = onNew) { Text("+") }
@@ -495,7 +604,8 @@ private fun TabBar(
  * Sans URI courante ([hasUri] = brouillon sans fichier), « Enregistrer » est
  * aussi grisé : `EditorViewModel.saveToUri` y est un no-op.
  *
- * L'icône ⚙ ([onSettings]) ouvre les réglages depuis cette barre.
+ * L'icône ⚙ ([onSettings]) ouvre les réglages depuis cette barre, accessible
+ * aussi bien depuis l'éditeur que depuis un onglet Aperçu.
  */
 @Composable
 private fun FileActionsRow(
