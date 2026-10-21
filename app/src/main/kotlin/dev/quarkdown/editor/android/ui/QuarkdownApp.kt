@@ -34,7 +34,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -258,6 +257,7 @@ fun QuarkdownApp() {
                     },
                 onSave = { editorViewModel.saveToUri() },
                 onRecents = { showRecents = true },
+                onSettings = { showSettings = true },
             )
             TabBar(
                 tabs = tabs,
@@ -308,16 +308,6 @@ fun QuarkdownApp() {
             modifier =
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(16.dp)
-                    .zIndex(20f),
-        )
-
-        SettingsToggle(
-            onOpen = { showSettings = true },
-            modifier =
-                Modifier
-                    .align(Alignment.BottomStart)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(16.dp)
                     .zIndex(20f),
@@ -403,24 +393,6 @@ private fun PreviewToggle(
             )
         },
     )
-}
-
-@Composable
-private fun SettingsToggle(
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SmallFloatingActionButton(
-        onClick = onOpen,
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ) {
-        Icon(
-            imageVector = Icons.Default.Settings,
-            contentDescription = "Réglages",
-        )
-    }
 }
 
 /**
@@ -522,6 +494,8 @@ private fun TabBar(
  *
  * Sans URI courante ([hasUri] = brouillon sans fichier), « Enregistrer » est
  * aussi grisé : `EditorViewModel.saveToUri` y est un no-op.
+ *
+ * L'icône ⚙ ([onSettings]) ouvre les réglages depuis cette barre.
  */
 @Composable
 private fun FileActionsRow(
@@ -534,6 +508,7 @@ private fun FileActionsRow(
     onBrowseTree: (() -> Unit)?,
     onSave: () -> Unit,
     onRecents: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -573,6 +548,12 @@ private fun FileActionsRow(
                 Spacer(modifier = Modifier.width(4.dp))
             }
             TextButton(onClick = onRecents) { Text("Récents") }
+            IconButton(onClick = onSettings) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "Réglages",
+                )
+            }
         }
     }
 }
