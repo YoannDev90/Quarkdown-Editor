@@ -64,4 +64,13 @@
         </provider>
     </application>
 
+    <!-- Visibilité de paquets (API 30+) : requise pour résoudre un lecteur
+         de PDF externe (ACTION_VIEW + application/pdf). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/pdf" />
+        </intent>
+    </queries>
+
 </manifest>

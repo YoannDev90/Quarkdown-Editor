@@ -1,6 +1,8 @@
 package dev.quarkdown.editor.android.export
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
@@ -20,6 +22,15 @@ import kotlin.math.ceil
  * Erreur d'export PDF avec message destiné à l'utilisateur.
  */
 class PdfExportException(
+    val userMessage: String,
+    cause: Throwable? = null,
+) : Exception(userMessage, cause)
+
+/**
+ * Erreur d'ouverture du PDF dans une application externe, avec message
+ * destiné à l'utilisateur.
+ */
+class PdfOpenException(
     val userMessage: String,
     cause: Throwable? = null,
 ) : Exception(userMessage, cause)
@@ -64,6 +75,35 @@ class PdfExporter(
             } finally {
                 webView.destroy()
             }
+        }
+    }
+
+    /**
+     * Ouvre le PDF déjà écrit dans [destination] (URI `content://` SAF) dans une
+     * application externe via `ACTION_VIEW`.
+     *
+     * La lecture se fait hors application : le lecteur système (thumbnails,
+     * recherche, sélection de texte, liens) fait mieux qu'un rendu intégré, et
+     * le fichier existe déjà — pas de copie ni de second export.
+     *
+     * @throws PdfOpenException si aucune activité ne sait lire un `application/pdf`
+     *         (permission de lecture transmise par [Intent.FLAG_GRANT_READ_URI_PERMISSION]).
+     */
+    fun openPdf(destination: Uri) {
+        val view =
+            Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(destination, "application/pdf")
+                // Le URI vient du CreateDocument SAF : on détient l'accès et on
+                // le re-transmet au lecteur pour la durée de l'activité.
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        try {
+            if (view.resolveActivity(appContext.packageManager) == null) {
+                throw PdfOpenException("Aucune application ne peut lire ce PDF.")
+            }
+            appContext.startActivity(view)
+        } catch (e: ActivityNotFoundException) {
+            throw PdfOpenException("Aucune application ne peut lire ce PDF.", e)
         }
     }
 

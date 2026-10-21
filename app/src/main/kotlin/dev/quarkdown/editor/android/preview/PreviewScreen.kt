@@ -46,6 +46,7 @@ import dev.quarkdown.editor.android.export.HtmlExportException
 import dev.quarkdown.editor.android.export.HtmlExporter
 import dev.quarkdown.editor.android.export.PdfExportException
 import dev.quarkdown.editor.android.export.PdfExporter
+import dev.quarkdown.editor.android.export.PdfOpenException
 import kotlinx.coroutines.launch
 
 /**
@@ -81,6 +82,14 @@ fun PreviewScreen(
                     runCatching { pdfExporter.exportPdf(file, uri) }
                         .onSuccess {
                             Toast.makeText(context, "PDF enregistré.", Toast.LENGTH_SHORT).show()
+                            // Lecture dans le lecteur système : voir PdfExporter.openPdf.
+                            runCatching { pdfExporter.openPdf(uri) }
+                                .onFailure { e ->
+                                    val message =
+                                        (e as? PdfOpenException)?.userMessage
+                                            ?: "Ouverture du PDF impossible : ${e.message ?: e}"
+                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                }
                         }.onFailure { e ->
                             val message =
                                 (e as? PdfExportException)?.userMessage
