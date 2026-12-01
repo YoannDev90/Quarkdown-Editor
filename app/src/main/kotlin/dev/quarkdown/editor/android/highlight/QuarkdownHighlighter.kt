@@ -74,12 +74,25 @@ class QuarkdownHighlighter(
                     .bufferedReader(Charsets.UTF_8)
                     .use { it.readText() }
             Engine(Parser(loaded), Query(loaded, source))
+        } catch (e: LinkageError) {
+            // `System.loadLibrary`/`<clinit>` échouent en Error (ABI non
+            // supportée, symbole manquant) : sans ce catch, l'éditeur crashait
+            // au lieu de retomber sur le texte brut.
+            logEngineFailure(asset, e)
+            null
         } catch (e: Exception) {
             // A rejected query must stay visible: a null engine silently kills
             // every style in the editor (see the `#set!` capture-key incident).
-            Logger.e("QuarkdownHighlighter", "Failed to load query asset: $asset", e)
+            logEngineFailure(asset, e)
             null
         }
+
+    private fun logEngineFailure(
+        asset: String,
+        error: Throwable,
+    ) {
+        Logger.e("QuarkdownHighlighter", "Failed to load query asset: $asset", error)
+    }
 
     private fun collect(
         text: String,
