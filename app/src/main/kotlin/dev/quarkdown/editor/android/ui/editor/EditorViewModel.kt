@@ -329,14 +329,18 @@ class EditorViewModel(
                 val isActive = tab.id == activeId
                 val text = if (isActive) _value.value.text else tab.text
                 val selection = if (isActive) _value.value.selection else tab.selection
+                val isSaved = if (isActive) _isSaved.value else tab.isSaved
+                // Un onglet modifié garde son buffer dans la session : sans ça,
+                // un process tué avant sauvegarde perdrait les frappes.
+                val draft = text.takeIf { !isSaved }
                 when {
-                    // Le fallback est relu depuis son fichier : pas de doublon de texte.
+                    // Le fallback est relu depuis son fichier quand il est propre.
                     tab.ownsFallback ->
-                        PersistedTab(null, tab.name, null, selection.start, selection.end, ownsFallback = true)
+                        PersistedTab(null, tab.name, draft, selection.start, selection.end, ownsFallback = true)
                     tab.uri == null ->
                         PersistedTab(null, tab.name, text, selection.start, selection.end)
                     else ->
-                        PersistedTab(tab.uri, tab.name, null, selection.start, selection.end)
+                        PersistedTab(tab.uri, tab.name, draft, selection.start, selection.end)
                 }
             }
         val activeIndex = registry.keys.indexOf(activeId).coerceAtLeast(0)
@@ -861,27 +865,35 @@ class EditorViewModel(
                     null
                 }
             val text = loaded?.text ?: persisted.text ?: return null
+            // Session plus récente que le disque : le buffer est un brouillon.
+            val draft = persisted.text?.takeIf { loaded != null && it != loaded.text }
             return restoreTabState(
                 uri = if (loaded != null) uriString else null,
                 name = loaded?.displayName ?: persisted.name,
-                text = text,
-                isSaved = loaded != null,
-                savedText = if (loaded != null) text else null,
+                text = draft ?: text,
+                isSaved = loaded != null && draft == null,
+                savedText =
+                    when {
+                        loaded == null -> null
+                        draft != null -> loaded.text
+                        else -> text
+                    },
                 ownsFallback = false,
                 persisted = persisted,
             )
         }
         if (persisted.ownsFallback && !fallbackTaken) {
-            val content =
+            val onDisk =
                 withContext(Dispatchers.IO) {
-                    if (documentFile.exists()) documentFile.readText() else persisted.text ?: ""
+                    if (documentFile.exists()) documentFile.readText() else ""
                 }
+            val draft = persisted.text?.takeIf { it != onDisk }
             return restoreTabState(
                 uri = null,
                 name = persisted.name.ifBlank { documentFile.name },
-                text = content,
-                isSaved = true,
-                savedText = content,
+                text = draft ?: onDisk,
+                isSaved = draft == null,
+                savedText = onDisk,
                 ownsFallback = true,
                 persisted = persisted,
             )
@@ -999,6 +1011,9 @@ class EditorViewModel(
                 .onEach { content ->
                     val tab = activeTab() ?: return@onEach
                     if (!tab.isSaved) saveCurrent(content, tab)
+                    // Session à jour à chaque autosave : un process tué garde
+                    // les brouillons (onglets sans fichier) et le buffer actif.
+                    persistSession()
                 }.launchIn(viewModelScope)
     }
 
@@ -1010,6 +1025,7 @@ class EditorViewModel(
      */
     override fun onCleared() {
         super.onCleared()
+        autosaveJob?.cancel()
         val tab = activeTab()
         val session = buildSession()
         // `viewModelScope` est annulé ici : le flush final survit sur un scope
