@@ -10,10 +10,13 @@ import dev.quarkdown.editor.android.document.DocumentRepository
 import dev.quarkdown.editor.android.document.EditorConfigResolver
 import dev.quarkdown.editor.android.document.RecentEntry
 import dev.quarkdown.editor.android.document.RecentStore
+import dev.quarkdown.editor.android.document.TabSessionStore
 import dev.quarkdown.editor.document.DocTab
 import dev.quarkdown.editor.document.DocumentIntentBus
 import dev.quarkdown.editor.document.DocumentReference
 import dev.quarkdown.editor.document.EditorConfigPrefs
+import dev.quarkdown.editor.document.PersistedSession
+import dev.quarkdown.editor.document.PersistedTab
 import dev.quarkdown.editor.document.applyEditorConfig
 import dev.quarkdown.editor.platform.ContextAssetLoader
 import kotlinx.coroutines.CoroutineScope
@@ -164,6 +167,10 @@ class EditorViewModel(
 
     private val documentRepository = DocumentRepository(application)
     private val recentStore = RecentStore(application)
+    private val sessionStore = TabSessionStore(application)
+
+    /** Tant que le chargement initial n'est pas terminé, on n'écrase pas la session. */
+    private var restoringSession = true
 
     /** Registry des onglets, dans l'ordre d'ouverture (buffers inclus). */
     private val registry = LinkedHashMap<String, TabState>()
@@ -295,6 +302,42 @@ class EditorViewModel(
 
     private fun publishTabs() {
         _tabs.value = registry.values.map { DocTab(it.id, it.uri, it.name, it.isSaved) }
+        persistSession()
+    }
+
+    /**
+     * Écrit l'état des onglets sur disque (métadonnées + brouillons). Appelé à
+     * chaque changement structurel via [publishTabs] et au flush final
+     * ([onCleared]). Sans effet avant la fin de la restauration, pour ne pas
+     * écraser la session par un registry partiel.
+     */
+    private fun persistSession() {
+        if (restoringSession) return
+        val session = buildSession() ?: return
+        viewModelScope.launch(Dispatchers.IO) { sessionStore.save(session) }
+    }
+
+    /** Instantané des onglets : l'actif prend le buffer vivant, les autres l'état stashé. */
+    private fun buildSession(): PersistedSession? {
+        if (registry.isEmpty()) return null
+        val activeId = _activeTabId.value
+        val tabs =
+            registry.values.map { tab ->
+                val isActive = tab.id == activeId
+                val text = if (isActive) _value.value.text else tab.text
+                val selection = if (isActive) _value.value.selection else tab.selection
+                when {
+                    // Le fallback est relu depuis son fichier : pas de doublon de texte.
+                    tab.ownsFallback ->
+                        PersistedTab(null, tab.name, null, selection.start, selection.end, ownsFallback = true)
+                    tab.uri == null ->
+                        PersistedTab(null, tab.name, text, selection.start, selection.end)
+                    else ->
+                        PersistedTab(tab.uri, tab.name, null, selection.start, selection.end)
+                }
+            }
+        val activeIndex = registry.keys.indexOf(activeId).coerceAtLeast(0)
+        return PersistedSession(activeIndex, tabs)
     }
 
     private fun newTabState(
@@ -747,10 +790,115 @@ class EditorViewModel(
     // ── Démarrage ────────────────────────────────────────────────────────────
 
     /**
-     * Premier onglet : la dernière URI SAF persistée si elle est lisible,
-     * sinon le document de démonstration (avec le rôle d'écriture du fallback).
+     * Démarrage : restaure la session multi-onglets si possible, sinon retombe
+     * sur le premier onglet historique (dernière URI SAF ou démo).
      */
     private suspend fun loadInitialTab() {
+        try {
+            if (restoreSession()) return
+            loadDefaultTab()
+        } finally {
+            restoringSession = false
+            persistSession()
+        }
+    }
+
+    /**
+     * Restaure les onglets persistés (URI, brouillons, sélection, onglet actif).
+     * Les onglets SAF dont le grant a été révoqué sont ignorés s'ils n'ont pas
+     * de texte mémorisé. Retourne faux si rien n'a pu être restauré.
+     */
+    private suspend fun restoreSession(): Boolean {
+        val session = withContext(Dispatchers.IO) { sessionStore.load() } ?: return false
+        val restored = ArrayList<TabState>(session.tabs.size)
+        for (persisted in session.tabs.take(MAX_TABS)) {
+            val tab = restoreTab(persisted, fallbackTaken = restored.any { it.ownsFallback }) ?: continue
+            restored += tab
+        }
+        if (restored.isEmpty()) return false
+        restored.forEach { registry[it.id] = it }
+        publishTabs()
+        val index = session.activeIndex.coerceIn(0, restored.lastIndex)
+        activateTab(restored[index].id)
+        return true
+    }
+
+    private suspend fun restoreTab(
+        persisted: PersistedTab,
+        fallbackTaken: Boolean,
+    ): TabState? {
+        val uriString = persisted.uri
+        if (uriString != null) {
+            val uri = Uri.parse(uriString)
+            val loaded =
+                try {
+                    withContext(Dispatchers.IO) {
+                        documentRepository.takePersistablePermission(uri)
+                        documentRepository.readText(uri)?.let {
+                            LoadedContent(it, documentRepository.queryDisplayName(uri))
+                        }
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            val text = loaded?.text ?: persisted.text ?: return null
+            return restoreTabState(
+                uri = if (loaded != null) uriString else null,
+                name = loaded?.displayName ?: persisted.name,
+                text = text,
+                isSaved = loaded != null,
+                savedText = if (loaded != null) text else null,
+                ownsFallback = false,
+                persisted = persisted,
+            )
+        }
+        if (persisted.ownsFallback && !fallbackTaken) {
+            val content =
+                withContext(Dispatchers.IO) {
+                    if (documentFile.exists()) documentFile.readText() else persisted.text ?: ""
+                }
+            return restoreTabState(
+                uri = null,
+                name = persisted.name.ifBlank { documentFile.name },
+                text = content,
+                isSaved = true,
+                savedText = content,
+                ownsFallback = true,
+                persisted = persisted,
+            )
+        }
+        return restoreTabState(
+            uri = null,
+            name = persisted.name,
+            text = persisted.text ?: "",
+            isSaved = false,
+            savedText = null,
+            ownsFallback = false,
+            persisted = persisted,
+        )
+    }
+
+    private fun restoreTabState(
+        uri: String?,
+        name: String,
+        text: String,
+        isSaved: Boolean,
+        savedText: String?,
+        ownsFallback: Boolean,
+        persisted: PersistedTab,
+    ): TabState {
+        val tab = newTabState(uri, name, text, isSaved, savedText, ownsFallback)
+        val start = persisted.selectionStart.coerceIn(0, text.length)
+        val end = persisted.selectionEnd.coerceIn(0, text.length)
+        tab.selection = TextRange(minOf(start, end), maxOf(start, end))
+        return tab
+    }
+
+    /**
+     * Premier onglet historique : la dernière URI SAF persistée si elle est
+     * lisible, sinon le document de démonstration (rôle d'écriture du fallback).
+     */
+    private suspend fun loadDefaultTab() {
         val persistedUri = documentRepository.uriFlow.first()
         if (persistedUri != null) {
             val uri = Uri.parse(persistedUri)
@@ -836,20 +984,21 @@ class EditorViewModel(
     }
 
     /**
-     * Flush synchrone des dernières frappes de l'onglet actif lors de la
-     * destruction du ViewModel : le debounce (500 ms) peut laisser des
-     * écritures non faites si le process est tué avant le timer.
-     * Passe par [saveCurrent] comme toutes les sauvegardes (trim/final newline).
+     * Flush des dernières frappes de l'onglet actif lors de la destruction du
+     * ViewModel, puis écriture de la session d'onglets (le debounce de 500 ms
+     * peut laisser des écritures non faites si le process est tué avant le
+     * timer). Passe par [saveCurrent] comme toutes les sauvegardes.
      */
     override fun onCleared() {
         super.onCleared()
-        val tab = activeTab() ?: return
-        if (tab.isSaved) return
+        val tab = activeTab()
+        val session = buildSession()
         // `viewModelScope` est annulé ici : le flush final survit sur un scope
         // applicatif. Bloquer le main thread avec runBlocking (ancien code)
         // risquait un ANR sur un provider SAF lent.
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
-            saveCurrent(_value.value.text, tab)
+            if (tab != null && !tab.isSaved) saveCurrent(_value.value.text, tab)
+            session?.let { sessionStore.save(it) }
         }
     }
 }
