@@ -93,6 +93,7 @@ import kotlin.math.roundToInt
 fun EditorScreen(
     viewModel: EditorViewModel = viewModel(),
     lspViewModel: LspViewModel = viewModel(),
+    onCommandPalette: () -> Unit = {},
 ) {
     val value by viewModel.value.collectAsStateWithLifecycle()
     val isSaved by viewModel.isSaved.collectAsStateWithLifecycle()
@@ -328,6 +329,7 @@ fun EditorScreen(
                     focusReplace = true
                     searchOpen = true
                 },
+                onPalette = onCommandPalette,
             )
             // Tab insère l'indentation (`editorConfig` .editorconfig, sinon les
             // défauts du contrat) et est consommé : pas de traversée de focus.
@@ -506,6 +508,7 @@ fun EditorScreen(
                         goToLineOpen = true
                         foldedStarts = emptySet()
                     },
+                    onCommandPalette = onCommandPalette,
                     canFold = foldTarget != null,
                     foldActive = foldActive,
                     onToggleFold = {

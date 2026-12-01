@@ -214,4 +214,15 @@
     <string name="tree_search_summary">%1$d résultat(s) dans %2$d fichier(s)</string>
     <string name="tree_search_truncated">Recherche partielle : limite de fichiers ou de résultats atteinte.</string>
     <string name="lsp_format_failed">Formatage à la frappe indisponible</string>
+    <string name="palette_title">Commandes</string>
+    <string name="palette_placeholder">Rechercher une commande…</string>
+    <string name="palette_empty">Aucune commande ne correspond</string>
+    <string name="palette_new_tab">Nouvel onglet</string>
+    <string name="palette_save">Enregistrer</string>
+    <string name="palette_toggle_preview">Basculer aperçu</string>
+    <string name="palette_settings">Réglages</string>
+    <string name="palette_recents">Fichiers récents</string>
+    <string name="palette_tree">Explorateur de fichiers</string>
+    <string name="palette_search_files">Rechercher dans les fichiers</string>
+    <string name="palette_close_tab">Fermer l\'onglet</string>
 </resources>

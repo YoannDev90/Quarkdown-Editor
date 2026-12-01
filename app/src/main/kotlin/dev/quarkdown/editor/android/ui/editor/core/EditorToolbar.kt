@@ -44,6 +44,7 @@ fun EditorToolbar(
     onToggleSearch: () -> Unit,
     onToggleDiff: () -> Unit = {},
     onGoToLine: () -> Unit = {},
+    onCommandPalette: () -> Unit = {},
     canFold: Boolean = false,
     foldActive: Boolean = false,
     onToggleFold: () -> Unit = {},
@@ -55,6 +56,7 @@ fun EditorToolbar(
     val goToLineLabel = stringResource(R.string.action_go_to_line)
     val foldLabel = stringResource(if (foldActive) R.string.fold_expand else R.string.fold_collapse)
     val searchLabel = stringResource(R.string.action_search)
+    val paletteLabel = stringResource(R.string.palette_title)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -112,6 +114,14 @@ fun EditorToolbar(
                         Modifier.semantics {
                             contentDescription = goToLineLabel
                         },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            IconButton(onClick = onCommandPalette) {
+                Text(
+                    text = "⌘",
+                    modifier = Modifier.semantics { contentDescription = paletteLabel },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )

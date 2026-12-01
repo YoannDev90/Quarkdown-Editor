@@ -53,6 +53,13 @@ class EditorShortcutsTest : QuarkdownTest() {
     }
 
     @Test
+    fun `ctrl + K et ctrl + shift + P - palette`() {
+        assertEquals(ShortcutAction.PALETTE, shortcutActionFor(Key.K, ctrl = true, meta = false, shift = false))
+        assertEquals(ShortcutAction.PALETTE, shortcutActionFor(Key.P, ctrl = true, meta = false, shift = true))
+        assertNull(shortcutActionFor(Key.P, ctrl = true, meta = false, shift = false))
+    }
+
+    @Test
     fun `ctrl + H - remplacer`() {
         assertEquals(ShortcutAction.REPLACE, shortcutActionFor(Key.H, ctrl = true, meta = false, shift = false))
     }

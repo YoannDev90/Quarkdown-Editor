@@ -72,8 +72,10 @@ import dev.quarkdown.editor.android.ui.editor.EditorScreen
 import dev.quarkdown.editor.android.ui.editor.EditorViewModel
 import dev.quarkdown.editor.android.ui.files.RecentsOverlay
 import dev.quarkdown.editor.android.ui.files.TreeOverlay
+import dev.quarkdown.editor.android.ui.palette.CommandPaletteOverlay
 import dev.quarkdown.editor.android.ui.settings.SettingsScreen
 import dev.quarkdown.editor.document.DocTab
+import dev.quarkdown.editor.editor.PaletteCommand
 import dev.quarkdown.editor.editor.headingLineAt
 import dev.quarkdown.editor.editor.headingSectionAt
 
@@ -109,6 +111,7 @@ fun QuarkdownApp() {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showRecents by rememberSaveable { mutableStateOf(false) }
     var showTree by rememberSaveable { mutableStateOf(false) }
+    var showPalette by rememberSaveable { mutableStateOf(false) }
     // Aperçu synchronisé : section du curseur (onglet actif) et retour par clic
     // sur un titre rendu. Hors onglet actif, le curseur n'est pas connu.
     val previewText = previewFor?.let { id -> if (id == activeTabId) editorValue.text else editorViewModel.textOf(id) }
@@ -243,6 +246,44 @@ fun QuarkdownApp() {
         previewFor = docId
     }
 
+    val paletteCommands =
+        listOf(
+            PaletteCommand("new_tab", stringResource(R.string.palette_new_tab), "new tab onglet fichier créer"),
+            PaletteCommand("save", stringResource(R.string.palette_save), "save enregistrer sauvegarder fichier"),
+            PaletteCommand(
+                "preview",
+                stringResource(R.string.palette_toggle_preview),
+                "preview aperçu rendu basculer",
+            ),
+            PaletteCommand("settings", stringResource(R.string.palette_settings), "settings réglages préférences"),
+            PaletteCommand("recents", stringResource(R.string.palette_recents), "recents récents historique"),
+            PaletteCommand("tree", stringResource(R.string.palette_tree), "tree explorateur fichiers arbre"),
+            PaletteCommand(
+                "search_files",
+                stringResource(R.string.palette_search_files),
+                "search recherche fichiers chercher",
+            ),
+            PaletteCommand("close_tab", stringResource(R.string.palette_close_tab), "close fermer onglet tab"),
+        )
+
+    val runPaletteCommand: (PaletteCommand) -> Unit = { command ->
+        showPalette = false
+        when (command.id) {
+            "new_tab" -> editorViewModel.newTab()
+            "save" -> editorViewModel.saveNow()
+            "preview" -> if (showPreview) previewFor = null else openPreviewFor(activeTabId)
+            "settings" -> showSettings = true
+            "recents" -> showRecents = true
+            "tree", "search_files" -> showTree = true
+            "close_tab" ->
+                activeTabId?.let { id ->
+                    editorViewModel.closeTab(id)
+                    if (previewFor == id) previewFor = null
+                    previewTabs = previewTabs - id
+                }
+        }
+    }
+
     // Reprise / abandon de la compilation selon l'onglet Aperçu affiché
     // (recalcul aussi si l'aperçu change de document source).
     LaunchedEffect(previewSource) {
@@ -348,7 +389,10 @@ fun QuarkdownApp() {
                             editorContent = { editorModifier ->
                                 Box(modifier = editorModifier) {
                                     editorStateHolder.SaveableStateProvider(key = "editor") {
-                                        EditorScreen(viewModel = editorViewModel)
+                                        EditorScreen(
+                                            viewModel = editorViewModel,
+                                            onCommandPalette = { showPalette = true },
+                                        )
                                     }
                                 }
                             },
@@ -374,7 +418,10 @@ fun QuarkdownApp() {
 
                     else ->
                         editorStateHolder.SaveableStateProvider(key = "editor") {
-                            EditorScreen(viewModel = editorViewModel)
+                            EditorScreen(
+                                viewModel = editorViewModel,
+                                onCommandPalette = { showPalette = true },
+                            )
                         }
                 }
             }
@@ -441,6 +488,18 @@ fun QuarkdownApp() {
                     Modifier
                         .fillMaxSize()
                         .zIndex(45f),
+            )
+        }
+
+        if (showPalette) {
+            CommandPaletteOverlay(
+                commands = paletteCommands,
+                onRun = runPaletteCommand,
+                onDismiss = { showPalette = false },
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(55f),
             )
         }
 

@@ -13,13 +13,14 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 
 /** Action de raccourci clavier déduite d'une touche + modificateurs. */
-enum class ShortcutAction { UNDO, REDO, SAVE, FIND, REPLACE }
+enum class ShortcutAction { UNDO, REDO, SAVE, FIND, REPLACE, PALETTE }
 
 /**
  * Logique pure des raccourcis, testable sans Compose runtime : Ctrl/Cmd+Z
  * annule, Ctrl+Y ou Ctrl+Shift+Z rétablit, Ctrl+S sauvegarde, Ctrl+F cherche et
- * Ctrl+H ouvre le remplacement. Null si la combinaison ne correspond à aucun
- * raccourci (ou touche seule sans modificateur).
+ * Ctrl+H ouvre le remplacement, Ctrl+K ou Ctrl+Shift+P la palette de
+ * commandes. Null si la combinaison ne correspond à aucun raccourci (ou touche
+ * seule sans modificateur).
  */
 fun shortcutActionFor(
     key: Key,
@@ -34,6 +35,8 @@ fun shortcutActionFor(
         Key.S -> ShortcutAction.SAVE
         Key.F -> ShortcutAction.FIND
         Key.H -> ShortcutAction.REPLACE
+        Key.K -> ShortcutAction.PALETTE
+        Key.P -> if (shift) ShortcutAction.PALETTE else null
         else -> null
     }
 }
@@ -51,6 +54,7 @@ fun Modifier.editorShortcuts(
     onSave: () -> Unit = {},
     onFind: () -> Unit = {},
     onReplace: () -> Unit = {},
+    onPalette: () -> Unit = {},
 ): Modifier =
     onKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -73,6 +77,10 @@ fun Modifier.editorShortcuts(
             }
             ShortcutAction.REPLACE -> {
                 onReplace()
+                true
+            }
+            ShortcutAction.PALETTE -> {
+                onPalette()
                 true
             }
             null -> false

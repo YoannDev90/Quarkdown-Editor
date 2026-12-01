@@ -214,4 +214,15 @@
     <string name="tree_search_summary">%1$d result(s) in %2$d file(s)</string>
     <string name="tree_search_truncated">Partial search: file or result limit reached.</string>
     <string name="lsp_format_failed">On-type formatting unavailable</string>
+    <string name="palette_title">Commands</string>
+    <string name="palette_placeholder">Search a command…</string>
+    <string name="palette_empty">No matching command</string>
+    <string name="palette_new_tab">New tab</string>
+    <string name="palette_save">Save</string>
+    <string name="palette_toggle_preview">Toggle preview</string>
+    <string name="palette_settings">Settings</string>
+    <string name="palette_recents">Recent files</string>
+    <string name="palette_tree">File tree</string>
+    <string name="palette_search_files">Search in files</string>
+    <string name="palette_close_tab">Close tab</string>
 </resources>
