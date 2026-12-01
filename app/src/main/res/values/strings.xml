@@ -195,4 +195,9 @@
     <string name="tree_operation_failed">Opération impossible</string>
     <string name="tree_rename">Renommer</string>
 
+    <!-- Aperçu : sommaire et zoom -->
+    <string name="preview_toc">Sommaire</string>
+    <string name="preview_zoom_in">Zoom avant</string>
+    <string name="preview_zoom_out">Zoom arrière</string>
+
 </resources>

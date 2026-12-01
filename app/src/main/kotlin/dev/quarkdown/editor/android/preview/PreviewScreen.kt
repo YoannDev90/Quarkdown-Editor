@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,7 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -41,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -52,6 +58,7 @@ import dev.quarkdown.editor.android.export.PdfExportException
 import dev.quarkdown.editor.android.export.PdfExporter
 import dev.quarkdown.editor.android.export.PdfOpenException
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import java.io.File
 
 /**
@@ -69,6 +76,10 @@ fun PreviewScreen(
 ) {
     val content = state as? PreviewState.Content
     var loadedVersion by remember { mutableLongStateOf(-1L) }
+    var headings by remember { mutableStateOf<List<TocEntry>>(emptyList()) }
+    var zoomPercent by remember { mutableIntStateOf(100) }
+    var appliedZoom by remember { mutableIntStateOf(0) }
+    var webView by remember { mutableStateOf<WebView?>(null) }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -117,8 +128,21 @@ fun PreviewScreen(
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = { context -> createWebView(context, scrollMemory) { sandboxRoots.value } },
-            update = { webView ->
+            factory = { context ->
+                createWebView(
+                    context = context,
+                    scrollMemory = scrollMemory,
+                    sandboxRoots = { sandboxRoots.value },
+                    zoomPercent = { zoomPercent },
+                    onHeadings = { headings = it },
+                )
+            },
+            update = { webViewInstance ->
+                webView = webViewInstance
+                if (appliedZoom != zoomPercent) {
+                    appliedZoom = zoomPercent
+                    webViewInstance.evaluateJavascript(zoomJs(zoomPercent), null)
+                }
                 if (content != null) {
                     sandboxRoots.value =
                         listOfNotNull(
@@ -130,11 +154,11 @@ fun PreviewScreen(
                     // Mémorise le scroll de la page affichée avant de recharger,
                     // pour le restaurer une fois la nouvelle version rendue.
                     if (loadedVersion != -1L) {
-                        scrollMemory.x = webView.scrollX
-                        scrollMemory.y = webView.scrollY
+                        scrollMemory.x = webViewInstance.scrollX
+                        scrollMemory.y = webViewInstance.scrollY
                     }
                     loadedVersion = content.version
-                    webView.loadUrl(content.url)
+                    webViewInstance.loadUrl(content.url)
                 }
             },
             onRelease = { webView ->
@@ -197,6 +221,21 @@ fun PreviewScreen(
 
             is PreviewState.Content -> Unit
         }
+
+        PreviewControls(
+            headings = headings,
+            zoomPercent = zoomPercent,
+            onZoomIn = { zoomPercent = (zoomPercent + ZOOM_STEP).coerceAtMost(ZOOM_MAX) },
+            onZoomOut = { zoomPercent = (zoomPercent - ZOOM_STEP).coerceAtLeast(ZOOM_MIN) },
+            onHeadingSelected = { entry ->
+                webView?.evaluateJavascript(scrollToHeadingJs(entry.id), null)
+            },
+            modifier =
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+                    .zIndex(10f),
+        )
 
         ExportToolbar(
             enabled = content != null,
@@ -292,6 +331,8 @@ private fun createWebView(
     context: Context,
     scrollMemory: PreviewScrollMemory,
     sandboxRoots: () -> List<File>,
+    zoomPercent: () -> Int,
+    onHeadings: (List<TocEntry>) -> Unit,
 ): WebView =
     WebView(context).apply {
         settings.javaScriptEnabled = true
@@ -308,7 +349,7 @@ private fun createWebView(
         settings.displayZoomControls = false
         settings.textZoom = 100
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        webViewClient = PreviewWebViewClient(scrollMemory, sandboxRoots)
+        webViewClient = PreviewWebViewClient(scrollMemory, sandboxRoots, zoomPercent, onHeadings)
         // Inspection possible via chrome://inspect, mais seulement en debug.
         if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             WebView.setWebContentsDebuggingEnabled(true)
@@ -324,6 +365,8 @@ private fun createWebView(
 private class PreviewWebViewClient(
     private val scrollMemory: PreviewScrollMemory,
     private val sandboxRoots: () -> List<File>,
+    private val zoomPercent: () -> Int,
+    private val onHeadings: (List<TocEntry>) -> Unit,
 ) : WebViewClient() {
     override fun shouldInterceptRequest(
         view: WebView?,
@@ -347,6 +390,8 @@ private class PreviewWebViewClient(
     ) {
         super.onPageFinished(view, url)
         view?.evaluateJavascript(MOBILE_PAGED_FIX_JS, null)
+        view?.evaluateJavascript(zoomJs(zoomPercent()), null)
+        view?.evaluateJavascript(HEADINGS_JS) { raw -> onHeadings(parseHeadings(raw)) }
         view?.evaluateJavascript(restoreScrollJs(scrollMemory), null)
     }
 }
@@ -408,3 +453,138 @@ private fun restoreScrollJs(memory: PreviewScrollMemory): String =
         })(${memory.x}, ${memory.y});
         """.trimIndent()
     }
+
+/** Entrée du sommaire extraite du document rendu. */
+internal data class TocEntry(
+    val level: Int,
+    val text: String,
+    val id: String,
+)
+
+internal const val ZOOM_MIN = 50
+internal const val ZOOM_MAX = 300
+internal const val ZOOM_STEP = 25
+
+/**
+ * Barre flottante de l'aperçu : sommaire des titres et zoom.
+ *
+ * Le sommaire est extrait du DOM après chaque rendu ([HEADINGS_JS]) et un tap
+ * fait défiler la page jusqu'au titre correspondant.
+ */
+@Composable
+private fun PreviewControls(
+    headings: List<TocEntry>,
+    zoomPercent: Int,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    onHeadingSelected: (TocEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val zoomInLabel = stringResource(R.string.preview_zoom_in)
+    val zoomOutLabel = stringResource(R.string.preview_zoom_out)
+
+    Box(modifier = modifier) {
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+            tonalElevation = 2.dp,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                TextButton(
+                    onClick = { expanded = true },
+                    enabled = headings.isNotEmpty(),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.preview_toc),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+                TextButton(onClick = onZoomOut, enabled = zoomPercent > ZOOM_MIN) {
+                    Text(
+                        text = "−",
+                        modifier = Modifier.semantics { contentDescription = zoomOutLabel },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                Text(
+                    text = "$zoomPercent %",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onZoomIn, enabled = zoomPercent < ZOOM_MAX) {
+                    Text(
+                        text = "+",
+                        modifier = Modifier.semantics { contentDescription = zoomInLabel },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            headings.forEach { heading ->
+                DropdownMenuItem(
+                    text = { Text(headingLabel(heading)) },
+                    onClick = {
+                        expanded = false
+                        onHeadingSelected(heading)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Indente un titre selon son niveau pour refléter la hiérarchie du document. */
+internal fun headingLabel(heading: TocEntry): String = "    ".repeat((heading.level - 1).coerceIn(0, 5)) + heading.text
+
+/** JS renvoyant les titres du document rendu sous forme de tableau JSON. */
+internal const val HEADINGS_JS = """
+(function() {
+  var hs = Array.prototype.slice.call(document.querySelectorAll('h1,h2,h3,h4,h5,h6'));
+  return hs.map(function(h, i) {
+    if (!h.id) h.id = 'qd-h-' + i;
+    return { level: parseInt(h.tagName.substring(1), 10), text: (h.textContent || '').trim(), id: h.id };
+  }).filter(function(h) { return h.text.length > 0; });
+})();
+"""
+
+/** Analyse la réponse de [HEADINGS_JS] ; liste vide si le JSON est inattendu. */
+internal fun parseHeadings(raw: String?): List<TocEntry> {
+    if (raw.isNullOrBlank() || raw == "null") return emptyList()
+    return runCatching {
+        val array = JSONArray(raw)
+        buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val text = item.optString("text").trim()
+                if (text.isEmpty()) continue
+                add(
+                    TocEntry(
+                        level = item.optInt("level", 1).coerceIn(1, 6),
+                        text = text,
+                        id = item.optString("id"),
+                    ),
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+}
+
+/** Applique le zoom CSS à la racine du document rendu. */
+internal fun zoomJs(percent: Int): String = "document.documentElement.style.zoom='${percent / 100.0}';"
+
+/** Fait défiler la page jusqu'au titre [id] (échappé pour rester dans le littéral JS). */
+internal fun scrollToHeadingJs(id: String): String {
+    val escaped = id.replace("\\", "\\\\").replace("'", "\\'")
+    return "(function(){var el=document.getElementById('$escaped');" +
+        "if(el){el.scrollIntoView({behavior:'smooth',block:'start'});}})();"
+}
