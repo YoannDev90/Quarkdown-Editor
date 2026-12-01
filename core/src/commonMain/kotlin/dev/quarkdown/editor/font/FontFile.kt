@@ -1,5 +1,8 @@
 package dev.quarkdown.editor.font
 
+import java.io.File
+import java.io.RandomAccessFile
+
 /**
  * Métadonnées d'une police TrueType/OpenType lues dans sa table `name`.
  *
@@ -56,6 +59,9 @@ object FontFile {
     /** name ID 6 : nom PostScript. */
     private const val NAME_ID_POSTSCRIPT = 6
 
+    /** Taille maximale lue pour la table `name` (garde mémoire sur fichier aberrant). */
+    private const val MAX_NAME_TABLE_BYTES = 1L * 1024 * 1024
+
     /**
      * Lit les métadonnées de la police [bytes].
      *
@@ -64,6 +70,50 @@ object FontFile {
     fun readMetadata(bytes: ByteArray): FontMetadata {
         val nameTable = findNameTable(bytes) ?: return FontMetadata()
         return readNameTable(bytes, nameTable)
+    }
+
+    /**
+     * Lit les métadonnées de la police [file] **sans charger le fichier entier** :
+     * seuls l'en-tête SFNT, le répertoire de tables et la table `name` (bornée à
+     * [MAX_NAME_TABLE_BYTES]) sont lus. Une police illisible donne des
+     * métadonnées vides, jamais d'exception.
+     */
+    fun readMetadata(file: File): FontMetadata {
+        val length = runCatching { file.length() }.getOrElse { return FontMetadata() }
+        if (length < SFNT_HEADER_SIZE) return FontMetadata()
+        return try {
+            RandomAccessFile(file, "r").use { raf ->
+                val header = ByteArray(SFNT_HEADER_SIZE)
+                raf.readFully(header)
+                val numTables = header.uShort(4)
+                if (numTables <= 0) return FontMetadata()
+                var offset = SFNT_HEADER_SIZE
+                repeat(numTables) {
+                    if (offset + SFNT_RECORD_SIZE > length) return FontMetadata()
+                    val record = ByteArray(SFNT_RECORD_SIZE)
+                    raf.seek(offset.toLong())
+                    raf.readFully(record)
+                    if (record.startsWithTag(0, NAME_TABLE_TAG)) {
+                        val tableOffset = record.uInt(8)
+                        val tableLength = record.uInt(12)
+                        if (tableLength < 6 ||
+                            tableLength > MAX_NAME_TABLE_BYTES ||
+                            tableOffset + tableLength > length
+                        ) {
+                            return FontMetadata()
+                        }
+                        val nameTable = ByteArray(tableLength.toInt())
+                        raf.seek(tableOffset)
+                        raf.readFully(nameTable)
+                        return readNameTable(nameTable, 0 to nameTable.size)
+                    }
+                    offset += SFNT_RECORD_SIZE
+                }
+                FontMetadata()
+            }
+        } catch (_: Exception) {
+            FontMetadata()
+        }
     }
 
     /** Offset et longueur de la table `name`, ou null si absente. */
@@ -77,7 +127,15 @@ object FontFile {
             if (bytes.startsWithTag(offset, NAME_TABLE_TAG)) {
                 val tableOffset = bytes.uInt(offset + 8)
                 val tableLength = bytes.uInt(offset + 12)
-                if (tableOffset > bytes.size || tableLength > bytes.size) return null
+                val size = bytes.size.toLong()
+                if (tableLength < 6 ||
+                    tableOffset > size ||
+                    tableLength > size ||
+                    tableOffset + tableLength > size ||
+                    tableOffset + 6 > size
+                ) {
+                    return null
+                }
                 return tableOffset.toInt() to tableLength.toInt()
             }
             offset += SFNT_RECORD_SIZE
@@ -92,6 +150,9 @@ object FontFile {
     ): FontMetadata {
         val (tableOffset, tableLength) = table
         if (tableLength < 6) return FontMetadata()
+        if (tableOffset < 0 || tableOffset + 6 > bytes.size || tableOffset.toLong() + tableLength > bytes.size.toLong()) {
+            return FontMetadata()
+        }
         val count = bytes.uShort(tableOffset + 2)
         val stringOffset = bytes.uShort(tableOffset + 4)
 
@@ -101,13 +162,17 @@ object FontFile {
 
         var record = tableOffset + 6
         repeat(count) {
-            if (record + NAME_RECORD_SIZE > tableOffset + tableLength) return@repeat
+            if (record + NAME_RECORD_SIZE > bytes.size ||
+                record + NAME_RECORD_SIZE > tableOffset + tableLength
+            ) {
+                return@repeat
+            }
             val platformId = bytes.uShort(record)
             val nameId = bytes.uShort(record + 6)
             val length = bytes.uShort(record + 8)
             val offset = bytes.uShort(record + 10)
             val start = tableOffset + stringOffset + offset
-            if (length > 0 && start + length <= bytes.size) {
+            if (length > 0 && start >= 0 && start.toLong() + length <= bytes.size.toLong()) {
                 val value = decode(bytes, start, length, platformId).trim()
                 if (value.isNotEmpty()) {
                     when (nameId) {

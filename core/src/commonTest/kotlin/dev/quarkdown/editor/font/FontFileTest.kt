@@ -4,6 +4,7 @@ import dev.quarkdown.editor.QuarkdownTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.File
 
 /**
  * Tests du lecteur de table `name` : la police est construite à la main,
@@ -50,6 +51,32 @@ class FontFileTest : QuarkdownTest() {
         // On coupe dans la table `name` : plus rien ne doit être lu.
         val truncated = bytes.copyOf(bytes.size - 10)
         assertNull(FontFile.readMetadata(truncated).familyName)
+    }
+
+    @Test
+    fun `readMetadata - longueur de table aberrante ne leve pas`() {
+        val bytes = buildFont(mapOf(1 to "Roboto"))
+        // Longueur de la table `name` déclarée = 0x7FFFFFFF (fichier minuscule).
+        val aberrant = bytes.copyOf()
+        val lengthOffset = 12 + 12
+        aberrant[lengthOffset] = 0x7F
+        aberrant[lengthOffset + 1] = 0xFF.toByte()
+        aberrant[lengthOffset + 2] = 0xFF.toByte()
+        aberrant[lengthOffset + 3] = 0xFF.toByte()
+        assertNull(FontFile.readMetadata(aberrant).familyName)
+    }
+
+    @Test
+    fun `readMetadata - lecture fichier sans charger tout le contenu`() {
+        val bytes = buildFont(mapOf(1 to "Roboto", 2 to "Bold"))
+        val file = File.createTempFile("font", ".ttf").apply { writeBytes(bytes) }
+        try {
+            val metadata = FontFile.readMetadata(file)
+            assertEquals("Roboto", metadata.familyName)
+            assertEquals("Bold", metadata.styleName)
+        } finally {
+            file.delete()
+        }
     }
 
     /**

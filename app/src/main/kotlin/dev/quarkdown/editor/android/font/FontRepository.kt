@@ -74,7 +74,19 @@ class FontRepository(
         val copied =
             runCatching {
                 appContext.contentResolver.openInputStream(uri)?.use { input ->
-                    target.outputStream().use { output -> input.copyTo(output) }
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(COPY_BUFFER_SIZE)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > MAX_FONT_BYTES) {
+                                throw java.io.IOException("Police trop volumineuse (> $MAX_FONT_BYTES octets)")
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                    }
                 } ?: return null
                 true
             }.getOrElse { error ->
@@ -119,8 +131,7 @@ class FontRepository(
      * à défaut du nom de fichier.
      */
     private fun displayNameOf(file: File): String {
-        val metadata =
-            runCatching { FontFile.readMetadata(file.readBytes()) }.getOrNull()
+        val metadata = runCatching { FontFile.readMetadata(file) }.getOrNull()
         return metadata?.displayName ?: file.nameWithoutExtension
     }
 
@@ -150,6 +161,12 @@ class FontRepository(
     companion object {
         /** Extensions de police acceptées (TrueType, OpenType, collections). */
         val SUPPORTED_EXTENSIONS = setOf("ttf", "otf", "ttc", "otc")
+
+        /** Taille maximale d'une police importée (garde stockage/mémoire). */
+        private const val MAX_FONT_BYTES = 64L * 1024 * 1024
+
+        /** Taille du tampon de copie de l'import. */
+        private const val COPY_BUFFER_SIZE = 64 * 1024
 
         /** Caractères remplacés dans le nom de fichier copié. */
         private val UNSAFE_CHARS = Regex("""[^A-Za-z0-9._-]""")
