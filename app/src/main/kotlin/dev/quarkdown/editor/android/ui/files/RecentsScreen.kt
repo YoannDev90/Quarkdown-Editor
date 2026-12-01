@@ -21,14 +21,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.document.RecentEntry
-import java.text.SimpleDateFormat
+import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * Liste des fichiers récents. Tap = ouvrir ([onOpen]), long-press = retirer ([onRemove]).
@@ -47,7 +48,7 @@ fun RecentsList(
     if (recents.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                text = "Aucun fichier récent",
+                text = stringResource(R.string.recents_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -77,7 +78,7 @@ private fun RecentItem(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
+    val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
 
     Surface(
         modifier =
@@ -136,11 +137,11 @@ fun RecentsOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Fichiers récents",
+                    text = stringResource(R.string.recents_title),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 TextButton(onClick = onDismiss) {
-                    Text("Fermer")
+                    Text(stringResource(R.string.action_close))
                 }
             }
             RecentsList(

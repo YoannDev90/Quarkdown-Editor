@@ -54,19 +54,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.preview.PreviewScreen
 import dev.quarkdown.editor.android.preview.PreviewScrollMemory
 import dev.quarkdown.editor.android.preview.PreviewViewModel
 import dev.quarkdown.editor.android.preview.SplitEditorPreview
 import dev.quarkdown.editor.android.ui.editor.EditorScreen
 import dev.quarkdown.editor.android.ui.editor.EditorViewModel
-import dev.quarkdown.editor.android.ui.editor.REGRANT_ERROR_MESSAGE
 import dev.quarkdown.editor.android.ui.files.RecentsOverlay
 import dev.quarkdown.editor.android.ui.files.TreeOverlay
 import dev.quarkdown.editor.android.ui.settings.SettingsScreen
@@ -172,6 +175,9 @@ fun QuarkdownApp() {
             }
         }
 
+    val regrantMessage = stringResource(R.string.error_regrant_access)
+    val regrantAction = stringResource(R.string.action_regrant)
+
     // Erreurs transitoires (fichier illisible, permission révoquée…) en
     // Snackbar : le message est effacé du VM dès sa capture pour ne pas
     // se réafficher à la prochaine recomposition.
@@ -191,8 +197,8 @@ fun QuarkdownApp() {
         val target = regrantRequest ?: return@LaunchedEffect
         val result =
             snackbarHostState.showSnackbar(
-                message = REGRANT_ERROR_MESSAGE,
-                actionLabel = "Redonner",
+                message = regrantMessage,
+                actionLabel = regrantAction,
                 duration = SnackbarDuration.Long,
             )
         if (result == SnackbarResult.ActionPerformed) {
@@ -448,7 +454,7 @@ private fun PreviewToggle(
         },
         text = {
             Text(
-                text = if (showPreview) "Éditer" else "Aperçu",
+                text = stringResource(if (showPreview) R.string.app_edit else R.string.app_preview),
                 style = MaterialTheme.typography.labelLarge,
             )
         },
@@ -478,6 +484,7 @@ private fun TabBar(
     onNew: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val newTabLabel = stringResource(R.string.app_new_tab)
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
@@ -532,7 +539,7 @@ private fun TabBar(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Fermer ${tab.name}",
+                                    contentDescription = stringResource(R.string.app_close_tab, tab.name),
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -581,7 +588,7 @@ private fun TabBar(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "Fermer l'aperçu de ${tab.name}",
+                                        contentDescription = stringResource(R.string.app_close_preview, tab.name),
                                         modifier = Modifier.size(16.dp),
                                     )
                                 }
@@ -590,7 +597,12 @@ private fun TabBar(
                     }
                 }
             }
-            TextButton(onClick = onNew) { Text("+") }
+            TextButton(onClick = onNew) {
+                Text(
+                    text = "+",
+                    modifier = Modifier.semantics { contentDescription = newTabLabel },
+                )
+            }
         }
     }
 }
@@ -639,7 +651,7 @@ private fun FileActionsRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onSaveAs) { Text("Enregistrer sous…") }
+            TextButton(onClick = onSaveAs) { Text(stringResource(R.string.action_save_as)) }
             OpenMenu(
                 onOpenFile = onOpenFile,
                 onOpenTree = onOpenTree,
@@ -648,11 +660,11 @@ private fun FileActionsRow(
             TextButton(
                 onClick = onSave,
                 enabled = !isReadOnly && hasUri,
-            ) { Text("Enregistrer") }
+            ) { Text(stringResource(R.string.action_save)) }
             Spacer(modifier = Modifier.weight(1f))
             if (isReadOnly) {
                 Text(
-                    text = "Lecture seule",
+                    text = stringResource(R.string.app_read_only),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelLarge,
                 )
@@ -666,11 +678,11 @@ private fun FileActionsRow(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
             }
-            TextButton(onClick = onRecents) { Text("Récents") }
+            TextButton(onClick = onRecents) { Text(stringResource(R.string.action_recents)) }
             IconButton(onClick = onSettings) {
                 Icon(
                     imageVector = Icons.Default.Settings,
-                    contentDescription = "Réglages",
+                    contentDescription = stringResource(R.string.action_settings),
                 )
             }
         }
@@ -690,20 +702,20 @@ private fun OpenMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
-        TextButton(onClick = { expanded = true }) { Text("Ouvrir") }
+        TextButton(onClick = { expanded = true }) { Text(stringResource(R.string.action_open)) }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
             DropdownMenuItem(
-                text = { Text("Fichier…") },
+                text = { Text(stringResource(R.string.action_open_file)) },
                 onClick = {
                     expanded = false
                     onOpenFile()
                 },
             )
             DropdownMenuItem(
-                text = { Text("Dossier…") },
+                text = { Text(stringResource(R.string.action_open_folder)) },
                 onClick = {
                     expanded = false
                     onOpenTree()
@@ -711,7 +723,7 @@ private fun OpenMenu(
             )
             if (onBrowseTree != null) {
                 DropdownMenuItem(
-                    text = { Text("Parcourir…") },
+                    text = { Text(stringResource(R.string.action_browse)) },
                     onClick = {
                         expanded = false
                         onBrowseTree()

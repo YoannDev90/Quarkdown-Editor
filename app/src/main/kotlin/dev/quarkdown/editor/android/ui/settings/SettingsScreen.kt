@@ -57,10 +57,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.quarkdown.editor.android.BuildConfig
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.font.FontRepository
 import dev.quarkdown.editor.android.ui.theme.CustomTheme
 import dev.quarkdown.editor.android.ui.theme.themeSwatches
@@ -138,7 +140,11 @@ fun SettingsScreen(
                         }.isSuccess
                     }
                 snackbarHostState.showSnackbar(
-                    if (success) "Réglages exportés" else "Échec de l'export des réglages",
+                    if (success) {
+                        context.getString(R.string.settings_exported)
+                    } else {
+                        context.getString(R.string.settings_export_failed)
+                    },
                 )
             }
         }
@@ -154,17 +160,17 @@ fun SettingsScreen(
                     try {
                         val json = readTextOrNull(context, uri)
                         if (json == null) {
-                            "Impossible de lire le fichier"
+                            context.getString(R.string.settings_read_failed)
                         } else {
                             viewModel.importSettings(json)
-                            "Réglages importés"
+                            context.getString(R.string.settings_imported)
                         }
-                    } catch (e: SettingsImportException) {
-                        e.message ?: "Fichier de réglages invalide"
+                    } catch (_: SettingsImportException) {
+                        context.getString(R.string.settings_invalid_file)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        "Impossible de lire le fichier"
+                        context.getString(R.string.settings_read_failed)
                     }
                 snackbarHostState.showSnackbar(message)
             }
@@ -181,17 +187,17 @@ fun SettingsScreen(
                     try {
                         val json = readTextOrNull(context, uri)
                         if (json == null) {
-                            "Impossible de lire le fichier"
+                            context.getString(R.string.settings_read_failed)
                         } else {
                             viewModel.importTheme(json)
-                            "Thème importé"
+                            context.getString(R.string.settings_theme_imported)
                         }
-                    } catch (e: SettingsImportException) {
-                        e.message ?: "Thème invalide"
+                    } catch (_: SettingsImportException) {
+                        context.getString(R.string.settings_theme_invalid)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        "Impossible de lire le fichier"
+                        context.getString(R.string.settings_read_failed)
                     }
                 snackbarHostState.showSnackbar(message)
             }
@@ -206,9 +212,9 @@ fun SettingsScreen(
             scope.launch {
                 val message =
                     if (viewModel.installFont(uri)) {
-                        "Police installée"
+                        context.getString(R.string.settings_font_installed)
                     } else {
-                        "Impossible d'installer cette police"
+                        context.getString(R.string.settings_font_install_failed)
                     }
                 snackbarHostState.showSnackbar(message)
             }
@@ -218,12 +224,12 @@ fun SettingsScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text("Réglages") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Retour",
+                            contentDescription = stringResource(R.string.action_back),
                         )
                     }
                 },
@@ -312,10 +318,10 @@ private fun EditorSection(
     onAutoIndentChange: (Boolean) -> Unit,
     onMinimapChange: (Boolean) -> Unit,
 ) {
-    SettingsSection(title = "Éditeur") {
+    SettingsSection(title = stringResource(R.string.settings_editor)) {
         var pendingFontSize by remember(fontSize) { mutableFloatStateOf(fontSize) }
         Text(
-            text = "Taille de police — ${pendingFontSize.roundToInt()} sp",
+            text = stringResource(R.string.settings_font_size, pendingFontSize.roundToInt()),
             style = MaterialTheme.typography.bodyLarge,
         )
         Slider(
@@ -327,26 +333,26 @@ private fun EditorSection(
             modifier = Modifier.fillMaxWidth(),
         )
         SettingsRow(
-            title = "Retour à la ligne",
-            supporting = "Coupe les lignes trop longues à l'écran",
+            title = stringResource(R.string.settings_word_wrap),
+            supporting = stringResource(R.string.settings_word_wrap_desc),
         ) {
             Switch(checked = wordWrap, onCheckedChange = onWordWrapChange)
         }
         SettingsRow(
-            title = "Fermeture automatique",
-            supporting = "Complete (, [, { et les guillemets",
+            title = stringResource(R.string.settings_auto_close),
+            supporting = stringResource(R.string.settings_auto_close_desc),
         ) {
             Switch(checked = autoClose, onCheckedChange = onAutoCloseChange)
         }
         SettingsRow(
-            title = "Indentation automatique",
-            supporting = "Reprend l'indentation de la ligne précédente",
+            title = stringResource(R.string.settings_auto_indent),
+            supporting = stringResource(R.string.settings_auto_indent_desc),
         ) {
             Switch(checked = autoIndent, onCheckedChange = onAutoIndentChange)
         }
         SettingsRow(
-            title = "Minimap",
-            supporting = "Aperçu réduit du document en marge",
+            title = stringResource(R.string.settings_minimap),
+            supporting = stringResource(R.string.settings_minimap_desc),
         ) {
             Switch(checked = minimap, onCheckedChange = onMinimapChange)
         }
@@ -359,9 +365,9 @@ private fun PreviewSection(
     debounceMs: Long,
     onDebounceChange: (Long) -> Unit,
 ) {
-    SettingsSection(title = "Aperçu") {
+    SettingsSection(title = stringResource(R.string.settings_preview_section)) {
         Text(
-            text = "Délai avant recompilation",
+            text = stringResource(R.string.settings_preview_delay),
             style = MaterialTheme.typography.bodyLarge,
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -381,7 +387,14 @@ private fun PreviewSection(
                             count = DEBOUNCE_CHOICES.size,
                         ),
                 ) {
-                    Text(text = if (choice >= 1000) "1 s" else "$choice ms")
+                    Text(
+                        text =
+                            if (choice >= 1000) {
+                                stringResource(R.string.settings_delay_seconds)
+                            } else {
+                                stringResource(R.string.settings_delay_ms, choice)
+                            },
+                    )
                 }
             }
         }
@@ -405,13 +418,13 @@ private fun FontsSection(
     onDeleteFont: (String) -> Unit,
     onImportFont: () -> Unit,
 ) {
-    SettingsSection(title = "Polices") {
+    SettingsSection(title = stringResource(R.string.settings_fonts)) {
         Text(
-            text = "Police de l'éditeur",
+            text = stringResource(R.string.settings_editor_font),
             style = MaterialTheme.typography.bodyLarge,
         )
         var expanded by remember { mutableStateOf(false) }
-        val selectedName = fonts.firstOrNull { it.id == selectedFontId }?.displayName ?: "Monospace (système)"
+        val selectedName = fonts.firstOrNull { it.id == selectedFontId }?.displayName ?: stringResource(R.string.settings_monospace_system)
         ExposedDropdownMenuBox(
             expanded = expanded,
             onExpandedChange = { expanded = it },
@@ -433,7 +446,7 @@ private fun FontsSection(
                 onDismissRequest = { expanded = false },
             ) {
                 DropdownMenuItem(
-                    text = { Text("Monospace (système)") },
+                    text = { Text(stringResource(R.string.settings_monospace_system)) },
                     onClick = {
                         onSelectFont(null)
                         expanded = false
@@ -452,12 +465,12 @@ private fun FontsSection(
         }
 
         Text(
-            text = "Polices installées",
+            text = stringResource(R.string.settings_installed_fonts),
             style = MaterialTheme.typography.bodyLarge,
         )
         if (fonts.isEmpty()) {
             Text(
-                text = "Aucune police installée. Importez un fichier .ttf ou .otf pour l'utiliser dans l'éditeur.",
+                text = stringResource(R.string.settings_no_fonts),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -472,7 +485,7 @@ private fun FontsSection(
                     IconButton(onClick = { onDeleteFont(font.id) }) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Supprimer ${font.displayName}",
+                            contentDescription = stringResource(R.string.settings_delete_font, font.displayName),
                         )
                     }
                 }
@@ -482,7 +495,7 @@ private fun FontsSection(
             onClick = onImportFont,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Importer une police…")
+            Text(stringResource(R.string.settings_import_font))
         }
     }
 }
@@ -493,14 +506,14 @@ private fun AppearanceSection(
     onDynamicColorChange: (Boolean) -> Unit,
 ) {
     val dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    SettingsSection(title = "Apparence") {
+    SettingsSection(title = stringResource(R.string.settings_appearance)) {
         SettingsRow(
-            title = "Couleurs dynamiques",
+            title = stringResource(R.string.settings_dynamic_color),
             supporting =
                 if (dynamicColorAvailable) {
-                    "Material You, à partir de votre fond d'écran"
+                    stringResource(R.string.settings_dynamic_color_desc)
                 } else {
-                    "Non disponible (Android 12+ requis)"
+                    stringResource(R.string.settings_dynamic_color_unavailable)
                 },
         ) {
             Switch(
@@ -531,14 +544,14 @@ private fun ThemeSection(
             customThemeJson?.let(CustomTheme::fromJsonOrNull)
         }
     val hasCustom = customThemeJson != null
-    SettingsSection(title = "Thèmes") {
+    SettingsSection(title = stringResource(R.string.settings_themes)) {
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             SegmentedButton(
                 selected = themePreset == SettingsRepository.THEME_PRESET_DEFAULT,
                 onClick = { onPresetChange(SettingsRepository.THEME_PRESET_DEFAULT) },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
             ) {
-                Text("Par défaut")
+                Text(stringResource(R.string.settings_theme_default))
             }
             SegmentedButton(
                 selected = themePreset == SettingsRepository.THEME_PRESET_CUSTOM,
@@ -546,27 +559,27 @@ private fun ThemeSection(
                 enabled = hasCustom,
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
             ) {
-                Text("Custom")
+                Text(stringResource(R.string.settings_theme_custom))
             }
         }
         Text(
-            text = "Aperçu",
+            text = stringResource(R.string.settings_preview_label),
             style = MaterialTheme.typography.bodyLarge,
         )
-        SwatchRow(label = "Clair", colors = themeSwatches(custom, dark = false))
-        SwatchRow(label = "Sombre", colors = themeSwatches(custom, dark = true))
+        SwatchRow(label = stringResource(R.string.settings_light), colors = themeSwatches(custom, dark = false))
+        SwatchRow(label = stringResource(R.string.settings_dark), colors = themeSwatches(custom, dark = true))
         OutlinedButton(
             onClick = onImportTheme,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Importer un thème…")
+            Text(stringResource(R.string.settings_import_theme))
         }
         OutlinedButton(
             onClick = onResetTheme,
             enabled = hasCustom,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Réinitialiser le thème")
+            Text(stringResource(R.string.settings_reset_theme))
         }
     }
 }
@@ -603,9 +616,9 @@ private fun BackupSection(
     onExport: () -> Unit,
     onImport: () -> Unit,
 ) {
-    SettingsSection(title = "Sauvegarde") {
+    SettingsSection(title = stringResource(R.string.settings_backup)) {
         Text(
-            text = "Exporte ou restaure vos réglages (hors documents récents) au format JSON.",
+            text = stringResource(R.string.settings_backup_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -613,26 +626,26 @@ private fun BackupSection(
             onClick = onExport,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Exporter les réglages…")
+            Text(stringResource(R.string.settings_export))
         }
         OutlinedButton(
             onClick = onImport,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Importer…")
+            Text(stringResource(R.string.settings_import))
         }
     }
 }
 
 @Composable
 private fun AboutSection() {
-    SettingsSection(title = "À propos") {
+    SettingsSection(title = stringResource(R.string.settings_about)) {
         Text(
-            text = "Quarkdown ${BuildConfig.VERSION_NAME}",
+            text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
             style = MaterialTheme.typography.bodyLarge,
         )
         Text(
-            text = "Éditeur Quarkdown pour Android",
+            text = stringResource(R.string.settings_tagline),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

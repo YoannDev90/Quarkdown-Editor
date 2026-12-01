@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.highlight.QuarkdownHighlighter
 import dev.quarkdown.editor.android.highlight.QuarkdownVisualTransformation
 import dev.quarkdown.editor.android.ui.editor.core.EditorMinimap
@@ -481,7 +483,7 @@ fun EditorScreen(
                             ) {
                                 if (value.text.isEmpty()) {
                                     Text(
-                                        text = "Commencez à écrire…",
+                                        text = stringResource(R.string.editor_placeholder),
                                         color = colors.onSurface.copy(alpha = 0.38f),
                                         modifier = Modifier.matchParentSize(),
                                         style =

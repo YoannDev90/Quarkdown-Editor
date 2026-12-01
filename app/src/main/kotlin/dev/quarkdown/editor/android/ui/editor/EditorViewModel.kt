@@ -6,6 +6,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.document.DocumentRepository
 import dev.quarkdown.editor.android.document.EditorConfigResolver
 import dev.quarkdown.editor.android.document.RecentEntry
@@ -109,13 +110,8 @@ internal fun documentFileOf(application: Application): File =
         .let { File(it, "document.qd") }
         .also { seedDemoAssets(application, it) }
 
-/** Message affiché quand le grant SAF d'un fichier a été révoqué (re-grant possible). */
-internal const val REGRANT_ERROR_MESSAGE = "Accès perdu au fichier — touchez pour redonner l'accès"
-
 /** Plafond d'onglets simultanés : au-delà, l'ouverture est refusée (plan 6 §1). */
 private const val MAX_TABS = 8
-private const val MAX_TABS_MESSAGE = "Trop d'onglets ouverts"
-private const val NEW_TAB_NAME = "Sans titre"
 
 /**
  * État complet d'un onglet — **registry interne hors StateFlow**.
@@ -362,7 +358,7 @@ class EditorViewModel(
     /** Vérifie le plafond [MAX_TABS] ; signale [lastError] et refuse au-delà. */
     private fun reserveTabSlot(): Boolean {
         if (registry.size < MAX_TABS) return true
-        _lastError.value = MAX_TABS_MESSAGE
+        _lastError.value = app.getString(R.string.error_too_many_tabs)
         return false
     }
 
@@ -433,7 +429,7 @@ class EditorViewModel(
         val base = ContextAssetLoader(app).workingDirectory
         val target = DocumentReference.resolve(File(base), path)
         if (target == null) {
-            _lastError.value = "Fichier introuvable : $path"
+            _lastError.value = app.getString(R.string.error_file_not_found, path)
             return
         }
         openFromUri(Uri.fromFile(target))
@@ -448,7 +444,7 @@ class EditorViewModel(
             val tab =
                 newTabState(
                     uri = null,
-                    name = NEW_TAB_NAME,
+                    name = app.getString(R.string.untitled),
                     text = "",
                     isSaved = true,
                     savedText = null,
@@ -482,7 +478,7 @@ class EditorViewModel(
                 val fresh =
                     newTabState(
                         uri = null,
-                        name = NEW_TAB_NAME,
+                        name = app.getString(R.string.untitled),
                         text = "",
                         isSaved = true,
                         savedText = null,
@@ -538,7 +534,7 @@ class EditorViewModel(
                             recentStore.add(
                                 RecentEntry(
                                     uri = uriString,
-                                    displayName = name ?: uri.lastPathSegment ?: "Untitled",
+                                    displayName = name ?: uri.lastPathSegment ?: app.getString(R.string.untitled),
                                     lastOpened = System.currentTimeMillis(),
                                 ),
                             )
@@ -550,14 +546,14 @@ class EditorViewModel(
                     null
                 }
             if (loaded == null) {
-                _lastError.value = "Fichier illisible : ${uri.lastPathSegment ?: uri}"
+                _lastError.value = app.getString(R.string.error_file_unreadable, uri.lastPathSegment ?: uri)
                 return@launch
             }
             stashActiveTab()
             val tab =
                 newTabState(
                     uri = uriString,
-                    name = loaded.displayName ?: uri.lastPathSegment ?: NEW_TAB_NAME,
+                    name = loaded.displayName ?: uri.lastPathSegment ?: app.getString(R.string.untitled),
                     text = loaded.text,
                     isSaved = true,
                     savedText = loaded.text,
@@ -580,7 +576,7 @@ class EditorViewModel(
             val tab =
                 newTabState(
                     uri = null,
-                    name = NEW_TAB_NAME,
+                    name = app.getString(R.string.untitled),
                     text = text,
                     isSaved = false,
                     savedText = null,
@@ -646,14 +642,14 @@ class EditorViewModel(
                         recentStore.add(
                             RecentEntry(
                                 uri = uri.toString(),
-                                displayName = displayName ?: uri.lastPathSegment ?: "Untitled",
+                                displayName = displayName ?: uri.lastPathSegment ?: app.getString(R.string.untitled),
                                 lastOpened = System.currentTimeMillis(),
                             ),
                         )
                         displayName
                     }
                 } catch (_: Exception) {
-                    _lastError.value = "Échec de l'enregistrement : ${uri.lastPathSegment ?: uri}"
+                    _lastError.value = app.getString(R.string.error_save_failed, uri.lastPathSegment ?: uri)
                     return@launch
                 }
             tab.uri = uri.toString()
@@ -705,11 +701,11 @@ class EditorViewModel(
             _regrantRequest.value = uri.toString()
             regrantTabId = tab.id
             abandonToFallback(tab, content)
-            _lastError.value = REGRANT_ERROR_MESSAGE
+            _lastError.value = app.getString(R.string.error_regrant_access)
         } catch (_: Exception) {
             val name = uri.lastPathSegment ?: uri.toString()
             abandonToFallback(tab, content)
-            _lastError.value = "Échec de l'enregistrement : $name — brouillon conservé sur l'appareil"
+            _lastError.value = app.getString(R.string.error_save_draft_kept, name)
         }
     }
 
@@ -920,7 +916,7 @@ class EditorViewModel(
                 val tab =
                     newTabState(
                         uri = persistedUri,
-                        name = loaded.displayName ?: uri.lastPathSegment ?: "Document",
+                        name = loaded.displayName ?: uri.lastPathSegment ?: app.getString(R.string.document_default_name),
                         text = loaded.text,
                         isSaved = true,
                         savedText = loaded.text,

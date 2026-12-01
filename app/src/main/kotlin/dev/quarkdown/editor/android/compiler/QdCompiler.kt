@@ -18,6 +18,7 @@ import com.quarkdown.installlayout.InstallLayoutDirectory
 import com.quarkdown.rendering.html.HtmlExportOptions
 import com.quarkdown.rendering.html.extension.html
 import com.quarkdown.stdlib.Stdlib
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.platform.ContextAssetLoader
 import dev.quarkdown.editor.platform.HtmlRuntimeInstaller
 import kotlinx.coroutines.CancellationException
@@ -78,13 +79,15 @@ class QdCompiler(
                 currentCoroutineContext().ensureActive()
                 val resource =
                     pipeline.execute(source)
-                        ?: throw QdCompilationException("La compilation n'a produit aucun contenu.")
+                        ?: throw QdCompilationException(appContext.getString(R.string.compile_no_content))
 
                 currentCoroutineContext().ensureActive()
                 val groupDir = resource.saveTo(outDir)
                 val html = File(groupDir, OUTPUT_HTML_NAME)
                 if (!html.isFile) {
-                    throw QdCompilationException("Le fichier $OUTPUT_HTML_NAME n'a pas été généré.")
+                    throw QdCompilationException(
+                        appContext.getString(R.string.compile_html_missing, OUTPUT_HTML_NAME),
+                    )
                 }
                 html
             } catch (e: CancellationException) {
@@ -128,16 +131,21 @@ class QdCompiler(
     private fun describe(error: Throwable): String =
         when (error) {
             is FunctionCallRuntimeException -> describe(error.cause ?: error)
-            is PipelineException -> "Erreur Quarkdown : ${detail(error)}"
+            is PipelineException -> appContext.getString(R.string.compile_quarkdown_error, detail(error))
             is NoClassDefFoundError ->
-                "Fonction indisponible sur Android : " +
-                    (error.message?.replace('/', '.') ?: "classe inconnue")
+                appContext.getString(
+                    R.string.compile_unavailable,
+                    error.message?.replace('/', '.') ?: error::class.java.simpleName,
+                )
             is ExceptionInInitializerError ->
-                "Fonction indisponible sur Android : ${error.cause?.message ?: error.message}"
-            is LinkageError -> "Fonction indisponible sur Android : ${detail(error)}"
-            is StackOverflowError -> "Document trop imbriqué : réduisez la profondeur des fonctions."
-            is OutOfMemoryError -> "Mémoire insuffisante pour compiler ce document."
-            else -> "Échec de la compilation : ${detail(error)}"
+                appContext.getString(
+                    R.string.compile_unavailable,
+                    error.cause?.message ?: error.message,
+                )
+            is LinkageError -> appContext.getString(R.string.compile_unavailable, detail(error))
+            is StackOverflowError -> appContext.getString(R.string.compile_too_nested)
+            is OutOfMemoryError -> appContext.getString(R.string.compile_out_of_memory)
+            else -> appContext.getString(R.string.compile_failed, detail(error))
         }
 
     private fun detail(error: Throwable): String = error.message?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName

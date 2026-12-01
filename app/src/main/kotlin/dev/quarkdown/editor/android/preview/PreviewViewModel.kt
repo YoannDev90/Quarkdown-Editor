@@ -3,6 +3,7 @@ package dev.quarkdown.editor.android.preview
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.compiler.QdCompilationException
 import dev.quarkdown.editor.android.compiler.QdCompiler
 import dev.quarkdown.editor.android.util.SettingsRepository
@@ -158,7 +159,13 @@ class PreviewViewModel internal constructor(
             } catch (e: Throwable) {
                 if (current == generation) {
                     lastCompiledText = null
-                    _state.value = PreviewState.Error("Échec de la compilation : ${e.message ?: e}")
+                    _state.value =
+                        PreviewState.Error(
+                            getApplication<Application>().getString(
+                                R.string.error_compilation_failed,
+                                e.message ?: e,
+                            ),
+                        )
                 }
             }
         }

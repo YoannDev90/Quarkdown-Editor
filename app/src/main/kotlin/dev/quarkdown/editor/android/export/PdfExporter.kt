@@ -11,6 +11,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.preview.WebViewSandbox
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +69,7 @@ class PdfExporter(
         destination: Uri,
     ) {
         if (!sourceHtml.isFile) {
-            throw PdfExportException("Le document compilé est introuvable.")
+            throw PdfExportException(appContext.getString(R.string.export_compiled_missing))
         }
         withContext(Dispatchers.Main) {
             val webView = createHiddenWebView()
@@ -102,11 +103,11 @@ class PdfExporter(
             }
         try {
             if (view.resolveActivity(appContext.packageManager) == null) {
-                throw PdfOpenException("Aucune application ne peut lire ce PDF.")
+                throw PdfOpenException(appContext.getString(R.string.pdf_no_viewer))
             }
             appContext.startActivity(view)
         } catch (e: ActivityNotFoundException) {
-            throw PdfOpenException("Aucune application ne peut lire ce PDF.", e)
+            throw PdfOpenException(appContext.getString(R.string.pdf_no_viewer), e)
         }
     }
 
@@ -163,7 +164,7 @@ class PdfExporter(
             }
         webView.loadUrl("file://${sourceHtml.absolutePath}")
         withTimeoutOrNull(PAGE_LOAD_TIMEOUT_MS) { loaded.await() }
-            ?: throw PdfExportException("Le chargement du document a expiré.")
+            ?: throw PdfExportException(appContext.getString(R.string.pdf_load_timeout))
 
         // Attend la pagination paged.js et le chargement des polices embarquées.
         awaitRenderReady { evaluateBoolean(webView, READY_CHECK_JS) }
@@ -190,7 +191,7 @@ class PdfExporter(
             if (isReady()) return
             delay(RENDER_POLL_INTERVAL_MS)
         }
-        throw PdfExportException("Le rendu PDF a dépassé le délai.")
+        throw PdfExportException(appContext.getString(R.string.pdf_render_timeout))
     }
 
     private suspend fun evaluateBoolean(
@@ -221,7 +222,7 @@ class PdfExporter(
         val pageCount = (totalHeightPx + BAND_HEIGHT_PX - 1) / BAND_HEIGHT_PX
         if (pageCount > MAX_PAGES) {
             throw PdfExportException(
-                "Document trop long pour l'export PDF ($pageCount pages, maximum $MAX_PAGES).",
+                appContext.getString(R.string.pdf_too_long, pageCount, MAX_PAGES),
             )
         }
 
@@ -251,13 +252,15 @@ class PdfExporter(
             withContext(Dispatchers.IO) {
                 val descriptor =
                     appContext.contentResolver.openFileDescriptor(destination, "w")
-                        ?: throw PdfExportException("Impossible d'ouvrir la destination du PDF.")
+                        ?: throw PdfExportException(
+                            appContext.getString(R.string.pdf_destination_unavailable),
+                        )
                 descriptor.use { document.writeTo(FileOutputStream(it.fileDescriptor)) }
             }
         } catch (e: PdfExportException) {
             throw e
         } catch (e: Exception) {
-            throw PdfExportException("Échec de l'écriture du PDF : ${e.message ?: e}", e)
+            throw PdfExportException(appContext.getString(R.string.pdf_write_failed, e.message ?: e), e)
         } finally {
             document.close()
         }

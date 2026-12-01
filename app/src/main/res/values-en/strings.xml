@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Quarkdown</string>
+
+    <!-- Common actions -->
+    <string name="action_back">Back</string>
+    <string name="action_browse">Browse…</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_go">Go</string>
+    <string name="action_go_to_line">Go to line</string>
+    <string name="action_open">Open</string>
+    <string name="action_open_file">File…</string>
+    <string name="action_open_folder">Folder…</string>
+    <string name="action_recents">Recent</string>
+    <string name="action_redo">Redo</string>
+    <string name="action_regrant">Restore access</string>
+    <string name="action_replace">Replace</string>
+    <string name="action_replace_all">All</string>
+    <string name="action_save">Save</string>
+    <string name="action_save_as">Save as…</string>
+    <string name="action_search">Search</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_share">Share</string>
+    <string name="action_undo">Undo</string>
+
+    <!-- Application and tabs -->
+    <string name="app_close_preview">Close the preview of %1$s</string>
+    <string name="app_close_tab">Close %1$s</string>
+    <string name="app_edit">Edit</string>
+    <string name="app_new_tab">New tab</string>
+    <string name="app_preview">Preview</string>
+    <string name="app_read_only">Read-only</string>
+
+    <!-- Errors and documents -->
+    <string name="document_default_name">Document</string>
+    <string name="error_compilation_failed">Compilation failed: %1$s</string>
+    <string name="error_file_not_found">File not found: %1$s</string>
+    <string name="error_file_unreadable">Unreadable file: %1$s</string>
+    <string name="error_regrant_access">File access lost — tap to restore access</string>
+    <string name="error_save_draft_kept">Save failed: %1$s — draft kept on the device</string>
+    <string name="error_save_failed">Save failed: %1$s</string>
+    <string name="error_too_many_tabs">Too many open tabs</string>
+    <string name="untitled">Untitled</string>
+
+    <!-- Editor -->
+    <string name="editor_diff_toolbar">Diff with saved version</string>
+    <string name="editor_minimap_desc">Minimap — tap or drag to scroll</string>
+    <string name="editor_placeholder">Start typing…</string>
+    <string name="go_to_line_hint">Line number</string>
+    <string name="go_to_line_range">1 – %1$d</string>
+
+    <!-- Search -->
+    <string name="search_case_sensitive">Match case</string>
+    <string name="search_close">Close search</string>
+    <string name="search_next">Next match</string>
+    <string name="search_previous">Previous match</string>
+    <string name="search_regex">Regular expressions</string>
+    <string name="search_replace_hint">Replace with</string>
+
+    <!-- Diff -->
+    <string name="diff_close">Close diff</string>
+    <string name="diff_none">No difference with the saved version.</string>
+    <string name="diff_stats">%1$d deletion(s) · %2$d addition(s)</string>
+    <string name="diff_title">Differences with saved version</string>
+    <string name="diff_too_large">Document too large for diff (more than %1$d lines).</string>
+    <string name="diff_vs_saved">vs saved</string>
+
+    <!-- Files -->
+    <string name="recents_empty">No recent file</string>
+    <string name="recents_title">Recent files</string>
+    <string name="tree_empty">Empty folder</string>
+    <string name="tree_title">Folder</string>
+
+    <!-- LSP -->
+    <string name="lsp_change_failed">LSP didChange failed</string>
+    <string name="lsp_completion_failed">completion failed</string>
+    <string name="lsp_connecting">LSP…</string>
+    <string name="lsp_definition">Definition</string>
+    <string name="lsp_definition_failed">definition failed</string>
+    <string name="lsp_external_unsupported">Unsupported external file</string>
+    <string name="lsp_go_to_definition">Go to definition</string>
+    <string name="lsp_hover">Hover</string>
+    <string name="lsp_hover_failed">hover failed</string>
+    <string name="lsp_line">Line %1$d</string>
+    <string name="lsp_line_short">L%1$d</string>
+    <string name="lsp_line_snippet">Line %1$d: %2$s</string>
+    <string name="lsp_no_definition">No definition found</string>
+    <string name="lsp_no_symbols">No symbol</string>
+    <string name="lsp_ready">LSP ready</string>
+    <string name="lsp_reopen_failed">reopen failed</string>
+    <string name="lsp_stdlib_doc">Stdlib function: documentation displayed</string>
+    <string name="lsp_symbols">Symbols</string>
+    <string name="lsp_symbols_failed">documentSymbol failed</string>
+    <string name="lsp_unavailable">LSP unavailable: %1$s</string>
+    <string name="lsp_unavailable_attempt">LSP unavailable (attempt %1$d)</string>
+
+    <plurals name="lsp_diagnostics">
+        <item quantity="one">%1$d issue</item>
+        <item quantity="other">%1$d issues</item>
+    </plurals>
+
+    <!-- Preview and export -->
+    <string name="export_compiled_missing">Compiled document not found.</string>
+    <string name="export_dir_missing">Compilation folder not found.</string>
+    <string name="html_not_shareable">The exported file cannot be exposed by the FileProvider (check the Manifest &lt;provider&gt; and res/xml/file_paths.xml).</string>
+    <string name="label_pdf">PDF</string>
+    <string name="pdf_destination_unavailable">Cannot open the PDF destination.</string>
+    <string name="pdf_load_timeout">Loading the document timed out.</string>
+    <string name="pdf_no_viewer">No app can open this PDF.</string>
+    <string name="pdf_render_timeout">PDF rendering timed out.</string>
+    <string name="pdf_too_long">Document too long for PDF export (%1$d pages, maximum %2$d).</string>
+    <string name="pdf_write_failed">PDF write failed: %1$s</string>
+    <string name="preview_pdf_export_failed">PDF export failed: %1$s</string>
+    <string name="preview_pdf_open_failed">Cannot open PDF: %1$s</string>
+    <string name="preview_pdf_saved">PDF saved.</string>
+    <string name="preview_placeholder">The preview will appear here.</string>
+    <string name="preview_share_failed">Sharing failed: %1$s</string>
+    <string name="share_document">Share document</string>
+
+    <!-- Settings -->
+    <string name="settings_about">About</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_auto_close">Auto-close</string>
+    <string name="settings_auto_close_desc">Completes (, [, { and quotes</string>
+    <string name="settings_auto_indent">Auto-indent</string>
+    <string name="settings_auto_indent_desc">Reuses the previous line indentation</string>
+    <string name="settings_backup">Backup</string>
+    <string name="settings_backup_desc">Exports or restores your settings (excluding recent documents) as JSON.</string>
+    <string name="settings_dark">Dark</string>
+    <string name="settings_delay_ms">%1$d ms</string>
+    <string name="settings_delay_seconds">1 s</string>
+    <string name="settings_delete_font">Delete %1$s</string>
+    <string name="settings_dynamic_color">Dynamic colors</string>
+    <string name="settings_dynamic_color_desc">Material You, from your wallpaper</string>
+    <string name="settings_dynamic_color_unavailable">Not available (Android 12+ required)</string>
+    <string name="settings_editor">Editor</string>
+    <string name="settings_editor_font">Editor font</string>
+    <string name="settings_export">Export settings…</string>
+    <string name="settings_export_failed">Settings export failed</string>
+    <string name="settings_exported">Settings exported</string>
+    <string name="settings_font_install_failed">Cannot install this font</string>
+    <string name="settings_font_installed">Font installed</string>
+    <string name="settings_font_size">Font size — %1$d sp</string>
+    <string name="settings_fonts">Fonts</string>
+    <string name="settings_import">Import…</string>
+    <string name="settings_import_font">Import a font…</string>
+    <string name="settings_import_theme">Import a theme…</string>
+    <string name="settings_imported">Settings imported</string>
+    <string name="settings_installed_fonts">Installed fonts</string>
+    <string name="settings_invalid_file">Invalid settings file</string>
+    <string name="settings_light">Light</string>
+    <string name="settings_minimap">Minimap</string>
+    <string name="settings_minimap_desc">Reduced overview of the document in the margin</string>
+    <string name="settings_monospace_system">Monospace (system)</string>
+    <string name="settings_no_fonts">No font installed. Import a .ttf or .otf file to use it in the editor.</string>
+    <string name="settings_preview_delay">Delay before recompiling</string>
+    <string name="settings_preview_label">Preview</string>
+    <string name="settings_preview_section">Preview</string>
+    <string name="settings_read_failed">Cannot read the file</string>
+    <string name="settings_reset_theme">Reset theme</string>
+    <string name="settings_tagline">Quarkdown editor for Android</string>
+    <string name="settings_theme_custom">Custom</string>
+    <string name="settings_theme_default">Default</string>
+    <string name="settings_theme_imported">Theme imported</string>
+    <string name="settings_theme_invalid">Invalid theme</string>
+    <string name="settings_themes">Themes</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_version">Quarkdown %1$s</string>
+    <string name="settings_word_wrap">Word wrap</string>
+    <string name="settings_word_wrap_desc">Wraps long lines on screen</string>
+
+    <plurals name="word_count">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+    <!-- Compilation -->
+    <string name="compile_failed">Compilation failed: %1$s</string>
+    <string name="compile_html_missing">The file %1$s was not generated.</string>
+    <string name="compile_no_content">Compilation produced no content.</string>
+    <string name="compile_out_of_memory">Not enough memory to compile this document.</string>
+    <string name="compile_quarkdown_error">Quarkdown error: %1$s</string>
+    <string name="compile_too_nested">Document too deeply nested: reduce function depth.</string>
+    <string name="compile_unavailable">Unsupported function on Android: %1$s</string>
+
+</resources>

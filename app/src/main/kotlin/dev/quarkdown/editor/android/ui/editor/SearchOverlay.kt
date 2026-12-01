@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.ui.theme.LocalEditorFontFamily
 import dev.quarkdown.editor.editor.SearchController
 import dev.quarkdown.editor.editor.SearchState
@@ -69,6 +71,11 @@ fun SearchOverlay(
         if (autoFocusReplace) replaceFocus.requestFocus() else queryFocus.requestFocus()
     }
 
+    val previousLabel = stringResource(R.string.search_previous)
+    val nextLabel = stringResource(R.string.search_next)
+    val caseLabel = stringResource(R.string.search_case_sensitive)
+    val regexLabel = stringResource(R.string.search_regex)
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
@@ -79,7 +86,7 @@ fun SearchOverlay(
             SearchFieldRow(
                 value = state.query,
                 onValueChange = { controller.setQuery(it, value.text) },
-                placeholder = "Rechercher",
+                placeholder = stringResource(R.string.action_search),
                 focusRequester = queryFocus,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -94,7 +101,7 @@ fun SearchOverlay(
                         ) {
                             Text(
                                 text = "↑",
-                                modifier = Modifier.semantics { contentDescription = "Correspondance précédente" },
+                                modifier = Modifier.semantics { contentDescription = previousLabel },
                             )
                         }
                         TextButton(
@@ -103,7 +110,7 @@ fun SearchOverlay(
                         ) {
                             Text(
                                 text = "↓",
-                                modifier = Modifier.semantics { contentDescription = "Correspondance suivante" },
+                                modifier = Modifier.semantics { contentDescription = nextLabel },
                             )
                         }
                         TextButton(
@@ -111,7 +118,7 @@ fun SearchOverlay(
                         ) {
                             Text(
                                 text = "Aa",
-                                modifier = Modifier.semantics { contentDescription = "Sensible à la casse" },
+                                modifier = Modifier.semantics { contentDescription = caseLabel },
                                 style = MaterialTheme.typography.labelMedium,
                                 color =
                                     if (state.caseSensitive) {
@@ -124,7 +131,7 @@ fun SearchOverlay(
                         TextButton(onClick = { controller.setUseRegex(!state.useRegex, value.text) }) {
                             Text(
                                 text = ".*",
-                                modifier = Modifier.semantics { contentDescription = "Expressions régulières" },
+                                modifier = Modifier.semantics { contentDescription = regexLabel },
                                 style = MaterialTheme.typography.labelMedium,
                                 color =
                                     if (state.useRegex) {
@@ -137,7 +144,7 @@ fun SearchOverlay(
                         IconButton(onClick = onClose) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Fermer la recherche",
+                                contentDescription = stringResource(R.string.search_close),
                             )
                         }
                     }
@@ -146,14 +153,14 @@ fun SearchOverlay(
             SearchFieldRow(
                 value = state.replaceText,
                 onValueChange = controller::setReplaceText,
-                placeholder = "Remplacer par",
+                placeholder = stringResource(R.string.search_replace_hint),
                 focusRequester = replaceFocus,
                 trailing = {
                     Row {
                         TextButton(
                             onClick = { replaceCurrent(controller, value, onValueChange) },
                             enabled = state.matches.isNotEmpty(),
-                        ) { Text("Remplacer") }
+                        ) { Text(stringResource(R.string.action_replace)) }
                         TextButton(
                             onClick = {
                                 val updated = controller.replaceAll(value.text)
@@ -167,7 +174,7 @@ fun SearchOverlay(
                                 }
                             },
                             enabled = state.matches.isNotEmpty(),
-                        ) { Text("Tout") }
+                        ) { Text(stringResource(R.string.action_replace_all)) }
                     }
                 },
             )

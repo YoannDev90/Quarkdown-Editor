@@ -25,11 +25,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.files.TreeCrumb
 import dev.quarkdown.editor.files.TreeEntry
 
@@ -70,10 +72,10 @@ fun TreeOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Dossier",
+                    text = stringResource(R.string.tree_title),
                     style = MaterialTheme.typography.titleLarge,
                 )
-                TextButton(onClick = onDismiss) { Text("Fermer") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
             }
 
             BreadcrumbBar(
@@ -97,7 +99,7 @@ fun TreeOverlay(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Dossier vide",
+                            text = stringResource(R.string.tree_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

@@ -15,9 +15,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.quarkdown.editor.android.R
 
 /**
  * Barre d'outils de l'éditeur : undo/redo, recherche et vue diff.
@@ -44,6 +46,12 @@ fun EditorToolbar(
     onGoToLine: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val undoLabel = stringResource(R.string.action_undo)
+    val redoLabel = stringResource(R.string.action_redo)
+    val diffLabel = stringResource(R.string.editor_diff_toolbar)
+    val goToLineLabel = stringResource(R.string.action_go_to_line)
+    val searchLabel = stringResource(R.string.action_search)
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surface,
@@ -57,13 +65,13 @@ fun EditorToolbar(
             TextButton(onClick = onUndo, enabled = canUndo) {
                 Text(
                     text = "↶",
-                    modifier = Modifier.semantics { contentDescription = "Annuler" },
+                    modifier = Modifier.semantics { contentDescription = undoLabel },
                 )
             }
             TextButton(onClick = onRedo, enabled = canRedo) {
                 Text(
                     text = "↷",
-                    modifier = Modifier.semantics { contentDescription = "Rétablir" },
+                    modifier = Modifier.semantics { contentDescription = redoLabel },
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
@@ -71,7 +79,7 @@ fun EditorToolbar(
                 Text(
                     // Même pattern a11y (323a2ea) : glyphes Unicode + description.
                     text = "≠",
-                    modifier = Modifier.semantics { contentDescription = "Diff avec la sauvegarde" },
+                    modifier = Modifier.semantics { contentDescription = diffLabel },
                     color =
                         when {
                             diffOpen -> MaterialTheme.colorScheme.primary
@@ -85,7 +93,7 @@ fun EditorToolbar(
                     text = "#",
                     modifier =
                         Modifier.semantics {
-                            contentDescription = "Aller à la ligne"
+                            contentDescription = goToLineLabel
                         },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -94,7 +102,7 @@ fun EditorToolbar(
             IconButton(onClick = onToggleSearch) {
                 Icon(
                     imageVector = Icons.Default.Search,
-                    contentDescription = "Rechercher",
+                    contentDescription = searchLabel,
                     tint =
                         if (searchOpen) {
                             MaterialTheme.colorScheme.primary

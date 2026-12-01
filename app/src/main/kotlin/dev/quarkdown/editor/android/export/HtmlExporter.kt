@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Base64
 import androidx.core.content.FileProvider
+import dev.quarkdown.editor.android.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -45,11 +46,11 @@ class HtmlExporter(
     ): File =
         withContext(Dispatchers.IO) {
             if (!sourceHtml.isFile) {
-                throw HtmlExportException("Le document compilé est introuvable.")
+                throw HtmlExportException(appContext.getString(R.string.export_compiled_missing))
             }
             val baseDir =
                 sourceHtml.parentFile
-                    ?: throw HtmlExportException("Dossier de compilation introuvable.")
+                    ?: throw HtmlExportException(appContext.getString(R.string.export_dir_missing))
 
             val raw = sourceHtml.readText()
             val standalone = inlineHtml(raw, baseDir)
@@ -79,8 +80,7 @@ class HtmlExporter(
                 FileProvider.getUriForFile(appContext, "${appContext.packageName}.fileprovider", file)
             } catch (e: IllegalArgumentException) {
                 throw HtmlExportException(
-                    "Le fichier exporté n'est pas exposable par le FileProvider " +
-                        "(vérifier le <provider> du Manifest et res/xml/file_paths.xml).",
+                    appContext.getString(R.string.html_not_shareable),
                     e,
                 )
             }
@@ -93,7 +93,7 @@ class HtmlExporter(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         val chooser =
-            Intent.createChooser(send, "Partager le document").apply {
+            Intent.createChooser(send, appContext.getString(R.string.share_document)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         appContext.startActivity(chooser)

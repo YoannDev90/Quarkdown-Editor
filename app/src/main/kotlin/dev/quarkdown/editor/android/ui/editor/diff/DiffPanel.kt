@@ -23,10 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.ui.theme.LocalEditorFontFamily
 import dev.quarkdown.editor.diff.DiffLine
 import dev.quarkdown.editor.diff.MAX_DIFF_LINES
@@ -67,6 +69,7 @@ fun DiffPanel(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val diffDescription = stringResource(R.string.diff_title)
     Dialog(onDismissRequest = onClose) {
         Surface(
             modifier = modifier.fillMaxWidth().heightIn(max = MAX_PANEL_HEIGHT),
@@ -78,14 +81,14 @@ fun DiffPanel(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .semantics { contentDescription = "Différences avec la sauvegarde" },
+                        .semantics { contentDescription = diffDescription },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "vs sauvegarde",
+                        text = stringResource(R.string.diff_vs_saved),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.onSurface,
@@ -93,7 +96,7 @@ fun DiffPanel(
                     IconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Fermer les différences",
+                            contentDescription = stringResource(R.string.diff_close),
                         )
                     }
                 }
@@ -101,7 +104,7 @@ fun DiffPanel(
                 when {
                     lines == null ->
                         Text(
-                            text = "Document trop grand pour le diff (plus de $MAX_DIFF_LINES lignes).",
+                            text = stringResource(R.string.diff_too_large, MAX_DIFF_LINES),
                             modifier = Modifier.padding(16.dp),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,
@@ -110,15 +113,14 @@ fun DiffPanel(
                         val stats = remember(lines) { diffStats(lines) }
                         if (stats.added == 0 && stats.removed == 0) {
                             Text(
-                                text = "Aucune différence avec la sauvegarde.",
+                                text = stringResource(R.string.diff_none),
                                 modifier = Modifier.padding(16.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant,
                             )
                         } else {
                             Text(
-                                text =
-                                    "${stats.removed} suppression(s) · ${stats.added} ajout(s)",
+                                text = stringResource(R.string.diff_stats, stats.removed, stats.added),
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.onSurfaceVariant,

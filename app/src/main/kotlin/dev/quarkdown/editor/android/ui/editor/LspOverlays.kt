@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -440,7 +441,7 @@ fun LspStatusBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = if (ready) "LSP prêt" else "LSP…",
+                text = stringResource(if (ready) R.string.lsp_ready else R.string.lsp_connecting),
                 style = MaterialTheme.typography.labelSmall,
             )
             if (isSaved != null) {
@@ -457,7 +458,7 @@ fun LspStatusBar(
             }
             if (diagnosticCount > 0) {
                 Text(
-                    text = "$diagnosticCount problème(s)",
+                    text = pluralStringResource(R.plurals.lsp_diagnostics, diagnosticCount, diagnosticCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -479,12 +480,12 @@ fun LspStatusBar(
             } else {
                 Spacer(modifier = Modifier.weight(1f))
             }
-            TextButton(onClick = onHover, enabled = ready) { Text("Hover") }
+            TextButton(onClick = onHover, enabled = ready) { Text(stringResource(R.string.lsp_hover)) }
             if (onDefinition != null) {
-                TextButton(onClick = onDefinition, enabled = ready) { Text("Définition") }
+                TextButton(onClick = onDefinition, enabled = ready) { Text(stringResource(R.string.lsp_definition)) }
             }
             if (onSymbols != null) {
-                TextButton(onClick = onSymbols, enabled = ready) { Text("Symboles") }
+                TextButton(onClick = onSymbols, enabled = ready) { Text(stringResource(R.string.lsp_symbols)) }
             }
         }
     }
@@ -510,7 +511,7 @@ fun DefinitionChoicePopup(
         ) {
             Column {
                 Text(
-                    text = "Aller à la définition",
+                    text = stringResource(R.string.lsp_go_to_definition),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 )
@@ -557,14 +558,14 @@ fun SymbolsPopup(
         ) {
             Column {
                 Text(
-                    text = "Symboles",
+                    text = stringResource(R.string.lsp_symbols),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 )
                 HorizontalDivider()
                 if (symbols.isEmpty()) {
                     Text(
-                        text = "Aucun symbole",
+                        text = stringResource(R.string.lsp_no_symbols),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -600,7 +601,7 @@ fun SymbolsPopup(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = "L$line",
+                                    text = stringResource(R.string.lsp_line_short, line),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

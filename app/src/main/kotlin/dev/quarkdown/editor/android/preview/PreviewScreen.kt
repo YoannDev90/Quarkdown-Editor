@@ -40,10 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.export.HtmlExportException
 import dev.quarkdown.editor.android.export.HtmlExporter
 import dev.quarkdown.editor.android.export.PdfExportException
@@ -87,19 +89,19 @@ fun PreviewScreen(
                 scope.launch {
                     runCatching { pdfExporter.exportPdf(file, uri) }
                         .onSuccess {
-                            Toast.makeText(context, "PDF enregistré.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.preview_pdf_saved), Toast.LENGTH_SHORT).show()
                             // Lecture dans le lecteur système : voir PdfExporter.openPdf.
                             runCatching { pdfExporter.openPdf(uri) }
                                 .onFailure { e ->
                                     val message =
                                         (e as? PdfOpenException)?.userMessage
-                                            ?: "Ouverture du PDF impossible : ${e.message ?: e}"
+                                            ?: context.getString(R.string.preview_pdf_open_failed, e.message ?: e)
                                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                                 }
                         }.onFailure { e ->
                             val message =
                                 (e as? PdfExportException)?.userMessage
-                                    ?: "Échec de l'export PDF : ${e.message ?: e}"
+                                    ?: context.getString(R.string.preview_pdf_export_failed, e.message ?: e)
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                 }
@@ -145,7 +147,7 @@ fun PreviewScreen(
             PreviewState.Idle ->
                 CenteredOverlay {
                     Text(
-                        text = "La preview s'affichera ici.",
+                        text = stringResource(R.string.preview_placeholder),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -205,7 +207,7 @@ fun PreviewScreen(
                         .onFailure { e ->
                             val message =
                                 (e as? HtmlExportException)?.userMessage
-                                    ?: "Échec du partage : ${e.message ?: e}"
+                                    ?: context.getString(R.string.preview_share_failed, e.message ?: e)
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                 }
@@ -258,7 +260,7 @@ private fun ExportToolbar(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Partager",
+                    text = stringResource(R.string.action_share),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -268,7 +270,7 @@ private fun ExportToolbar(
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Text(
-                    text = "PDF",
+                    text = stringResource(R.string.label_pdf),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

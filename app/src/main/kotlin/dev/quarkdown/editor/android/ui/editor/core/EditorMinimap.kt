@@ -18,10 +18,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import dev.quarkdown.editor.android.R
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -98,6 +100,7 @@ fun EditorMinimap(
     val tickHeightPx = with(density) { TICK_HEIGHT.toPx() }
     val tickInsetPx = with(density) { TICK_INSET.toPx() }
     val separatorPx = with(density) { 1.dp.toPx() }
+    val minimapDescription = stringResource(R.string.editor_minimap_desc)
 
     val ticks =
         remember(layoutResult, defaultTickColor) {
@@ -111,7 +114,7 @@ fun EditorMinimap(
                 .width(MINIMAP_WIDTH)
                 .fillMaxHeight()
                 .semantics {
-                    contentDescription = "Minimap — touchez ou faites glisser pour défiler"
+                    contentDescription = minimapDescription
                 }.pointerInput(layoutResult) {
                     detectTapGestures { offset ->
                         val target =

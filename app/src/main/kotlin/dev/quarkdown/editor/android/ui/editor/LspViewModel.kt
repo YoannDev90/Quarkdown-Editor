@@ -6,6 +6,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.document.DocumentRepository
 import dev.quarkdown.editor.android.lsp.DocInstaller
 import dev.quarkdown.editor.android.lsp.DocumentNavigator
@@ -229,8 +230,12 @@ class LspViewModel(
             val svc = result.getOrNull()
             if (svc != null) return svc
             val error = result.exceptionOrNull()
-            Logger.w(TAG, "LSP indisponible (tentative $attempt)", error)
-            _notice.value = "LSP indisponible : ${error?.message ?: error?.javaClass?.simpleName}"
+            Logger.w(TAG, application.getString(R.string.lsp_unavailable_attempt, attempt), error)
+            _notice.value =
+                application.getString(
+                    R.string.lsp_unavailable,
+                    error?.message ?: error?.javaClass?.simpleName,
+                )
             if (attempt >= START_MAX_ATTEMPTS) return null
             delay(START_RETRY_BASE_MS * attempt)
             attempt++
@@ -270,7 +275,7 @@ class LspViewModel(
         _symbolsVisible.value = false
 
         val svc = service ?: return // pas encore démarré : startService lira currentUri
-        runCatching { svc.reopen(target) }.onFailure { Logger.w(TAG, "reopen échoué", it) }
+        runCatching { svc.reopen(target) }.onFailure { Logger.w(TAG, application.getString(R.string.lsp_reopen_failed), it) }
         // Réouvre tout de suite avec le contenu du nouveau fichier.
         readDiskText(target)?.let { text -> push(svc, text) }
     }
@@ -313,7 +318,7 @@ class LspViewModel(
                 .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 .contentText()
         }.getOrElse {
-            if (it !is CancellationException) Logger.d(TAG, "hover échoué", it)
+            if (it !is CancellationException) Logger.d(TAG, application.getString(R.string.lsp_hover_failed), it)
             null
         }
 
@@ -357,14 +362,14 @@ class LspViewModel(
                         .definition(position.line, position.character)
                         .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 }.getOrElse {
-                    if (it !is CancellationException) Logger.d(TAG, "definition échouée", it)
+                    if (it !is CancellationException) Logger.d(TAG, application.getString(R.string.lsp_definition_failed), it)
                     emptyList()
                 }
             }
         val sameDocument = serverLocations.filter { it.uri == currentUri }
         if (sameDocument.isNotEmpty()) return sameDocument
         if (serverLocations.isNotEmpty()) {
-            _notice.value = "Fichier externe non supporté"
+            _notice.value = application.getString(R.string.lsp_external_unsupported)
             return emptyList()
         }
         return DocumentNavigator.definitions(text, currentUri, offset)
@@ -387,7 +392,7 @@ class LspViewModel(
                 runCatching {
                     svc.documentSymbols().get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                 }.getOrElse {
-                    if (it !is CancellationException) Logger.d(TAG, "documentSymbol échoué", it)
+                    if (it !is CancellationException) Logger.d(TAG, application.getString(R.string.lsp_symbols_failed), it)
                     emptyList()
                 }
             }
@@ -424,9 +429,9 @@ class LspViewModel(
         val documentation = if (svc != null) fetchHoverContent(svc, value.text, position) else null
         if (documentation != null) {
             _hover.value = HoverPopup(documentation, value.selection.end)
-            _notice.value = "Fonction stdlib : documentation affichée"
+            _notice.value = application.getString(R.string.lsp_stdlib_doc)
         } else if (_notice.value == null) {
-            _notice.value = "Aucune définition trouvée"
+            _notice.value = application.getString(R.string.lsp_no_definition)
         }
     }
 
@@ -503,7 +508,11 @@ class LspViewModel(
             lineText.take(LABEL_SNIPPET_MAX).let {
                 if (lineText.length > LABEL_SNIPPET_MAX) "$it…" else it
             }
-        return if (snippet.isEmpty()) "Ligne ${line + 1}" else "Ligne ${line + 1} : $snippet"
+        return if (snippet.isEmpty()) {
+            application.getString(R.string.lsp_line, line + 1)
+        } else {
+            application.getString(R.string.lsp_line_snippet, line + 1, snippet)
+        }
     }
 
     fun clearNotice() {
@@ -534,7 +543,7 @@ class LspViewModel(
                 lastPushedText = text
                 true
             }.getOrElse {
-                Logger.w(TAG, "didChange LSP échoué", it)
+                Logger.w(TAG, application.getString(R.string.lsp_change_failed), it)
                 false
             }
         }
@@ -550,7 +559,7 @@ class LspViewModel(
                     .completion(position.line, position.character)
                     .get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             }.getOrElse {
-                if (it !is CancellationException) Logger.d(TAG, "completion échouée", it)
+                if (it !is CancellationException) Logger.d(TAG, application.getString(R.string.lsp_completion_failed), it)
                 null
             }
         _completions.value = items?.takeIf { it.isNotEmpty() }?.let { CompletionPopup(it, value.selection.end) }
