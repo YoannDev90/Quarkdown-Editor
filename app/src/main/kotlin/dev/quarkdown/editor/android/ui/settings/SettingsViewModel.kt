@@ -70,15 +70,15 @@ class SettingsViewModel internal constructor(
     /**
      * Installe la police [uri] et la sélectionne pour l'éditeur.
      *
+     * Suspend : ne renvoie le vrai résultat qu'une fois l'import terminé, pour
+     * que l'UI n'annonce pas un succès avant coup.
+     *
      * @return vrai si la police a été installée.
      */
-    fun installFont(uri: android.net.Uri): Boolean {
-        viewModelScope.launch {
-            val installed = withContext(Dispatchers.IO) { fontRepository.install(uri) }
-            if (installed == null) return@launch
-            _fonts.value = withContext(Dispatchers.IO) { fontRepository.installed() }
-            repository.setEditorFont(installed.id)
-        }
+    suspend fun installFont(uri: android.net.Uri): Boolean {
+        val installed = withContext(Dispatchers.IO) { fontRepository.install(uri) } ?: return false
+        _fonts.value = withContext(Dispatchers.IO) { fontRepository.installed() }
+        repository.setEditorFont(installed.id)
         return true
     }
 

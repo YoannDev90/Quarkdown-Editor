@@ -16,9 +16,11 @@ import dev.quarkdown.editor.document.DocumentReference
 import dev.quarkdown.editor.document.EditorConfigPrefs
 import dev.quarkdown.editor.document.applyEditorConfig
 import dev.quarkdown.editor.platform.ContextAssetLoader
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -833,7 +835,10 @@ class EditorViewModel(
         super.onCleared()
         val tab = activeTab() ?: return
         if (tab.isSaved) return
-        kotlinx.coroutines.runBlocking {
+        // `viewModelScope` est annulé ici : le flush final survit sur un scope
+        // applicatif. Bloquer le main thread avec runBlocking (ancien code)
+        // risquait un ANR sur un provider SAF lent.
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             saveCurrent(_value.value.text, tab)
         }
     }

@@ -105,6 +105,15 @@ fun QuarkdownApp() {
     var showTree by rememberSaveable { mutableStateOf(false) }
     var treeRoot by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // Les ids d'onglets sont éphémères : après une mort de process le compteur
+    // repart à zéro. On élague les aperçus qui ne correspondent à aucun onglet
+    // vivant (au démarrage `tabs` est vide, en rotation il est déjà peuplé).
+    LaunchedEffect(tabs) {
+        val live = tabs.mapTo(HashSet()) { it.id }
+        previewTabs = previewTabs.filter { it in live }
+        if (previewFor != null && previewFor !in live) previewFor = null
+    }
+
     // Workspace par défaut : le dossier interne (`filesDir/documents`, peuplé
     // des assets `demo/`) est inaccessible au sélecteur SAF, il est ouvert en
     // racine `file://` ici. La racine n'est fixée qu'après la restauration de
