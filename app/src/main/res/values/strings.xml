@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Quarkdown</string>
+
+    <string name="action_cancel">Annuler</string>
+    <string name="action_go">Aller</string>
+    <string name="action_go_to_line">Aller à la ligne</string>
+    <string name="go_to_line_hint">Numéro de ligne</string>
+    <string name="go_to_line_range">1 – %1$d</string>
+
+    <plurals name="word_count">
+        <item quantity="one">%1$d mot</item>
+        <item quantity="other">%1$d mots</item>
+    </plurals>
 </resources>

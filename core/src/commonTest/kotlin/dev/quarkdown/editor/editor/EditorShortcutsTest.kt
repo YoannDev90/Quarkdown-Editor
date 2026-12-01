@@ -43,6 +43,26 @@ class EditorShortcutsTest : QuarkdownTest() {
     }
 
     @Test
+    fun `ctrl + S - sauvegarder`() {
+        assertEquals(ShortcutAction.SAVE, shortcutActionFor(Key.S, ctrl = true, meta = false, shift = false))
+    }
+
+    @Test
+    fun `ctrl + F - rechercher`() {
+        assertEquals(ShortcutAction.FIND, shortcutActionFor(Key.F, ctrl = true, meta = false, shift = false))
+    }
+
+    @Test
+    fun `ctrl + H - remplacer`() {
+        assertEquals(ShortcutAction.REPLACE, shortcutActionFor(Key.H, ctrl = true, meta = false, shift = false))
+    }
+
+    @Test
+    fun `meta (Cmd) + S - sauvegarder`() {
+        assertEquals(ShortcutAction.SAVE, shortcutActionFor(Key.S, ctrl = false, meta = true, shift = false))
+    }
+
+    @Test
     fun `tab sans modificateur - indentation`() {
         assertTrue(isTabIndentKey(Key.Tab, ctrl = false, meta = false, shift = false))
     }

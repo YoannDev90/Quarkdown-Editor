@@ -13,12 +13,13 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 
 /** Action de raccourci clavier déduite d'une touche + modificateurs. */
-enum class ShortcutAction { UNDO, REDO }
+enum class ShortcutAction { UNDO, REDO, SAVE, FIND, REPLACE }
 
 /**
- * Logique pure des raccourcis undo/redo, testable sans Compose runtime :
- * Ctrl/Cmd+Z annule, Ctrl+Y ou Ctrl+Shift+Z rétablit. Null si la combinaison
- * ne correspond à aucun raccourci (ou touche seule sans modificateur).
+ * Logique pure des raccourcis, testable sans Compose runtime : Ctrl/Cmd+Z
+ * annule, Ctrl+Y ou Ctrl+Shift+Z rétablit, Ctrl+S sauvegarde, Ctrl+F cherche et
+ * Ctrl+H ouvre le remplacement. Null si la combinaison ne correspond à aucun
+ * raccourci (ou touche seule sans modificateur).
  */
 fun shortcutActionFor(
     key: Key,
@@ -30,19 +31,26 @@ fun shortcutActionFor(
     return when (key) {
         Key.Z -> if (shift) ShortcutAction.REDO else ShortcutAction.UNDO
         Key.Y -> ShortcutAction.REDO
+        Key.S -> ShortcutAction.SAVE
+        Key.F -> ShortcutAction.FIND
+        Key.H -> ShortcutAction.REPLACE
         else -> null
     }
 }
 
 /**
- * Raccourcis clavier matériels de l'éditeur :
- * Ctrl/Cmd+Z annuler, Ctrl+Y ou Ctrl+Shift+Z rétablir.
+ * Raccourcis clavier matériels de l'éditeur (undo/redo, sauvegarde, recherche,
+ * remplacement).
  *
- * Best-effort : certaines IME Android interceptent Ctrl+Z avant Compose.
+ * Best-effort : certaines IME Android interceptent Ctrl+Z avant Compose, et
+ * Ctrl+S/Ctrl+F peuvent être consommés par le système sur certains appareils.
  */
-fun Modifier.editorUndoRedoShortcuts(
+fun Modifier.editorShortcuts(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onSave: () -> Unit = {},
+    onFind: () -> Unit = {},
+    onReplace: () -> Unit = {},
 ): Modifier =
     onKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -53,6 +61,18 @@ fun Modifier.editorUndoRedoShortcuts(
             }
             ShortcutAction.REDO -> {
                 onRedo()
+                true
+            }
+            ShortcutAction.SAVE -> {
+                onSave()
+                true
+            }
+            ShortcutAction.FIND -> {
+                onFind()
+                true
+            }
+            ShortcutAction.REPLACE -> {
+                onReplace()
                 true
             }
             null -> false

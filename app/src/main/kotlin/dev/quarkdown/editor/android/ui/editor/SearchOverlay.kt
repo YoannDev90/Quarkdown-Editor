@@ -19,8 +19,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,12 +54,19 @@ fun SearchOverlay(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
     onClose: () -> Unit,
+    autoFocusReplace: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(value.text, state.query, state.caseSensitive, state.useRegex) {
         controller.find(value.text)
+    }
+
+    val queryFocus = remember { FocusRequester() }
+    val replaceFocus = remember { FocusRequester() }
+    LaunchedEffect(autoFocusReplace) {
+        if (autoFocusReplace) replaceFocus.requestFocus() else queryFocus.requestFocus()
     }
 
     Surface(
@@ -70,6 +80,7 @@ fun SearchOverlay(
                 value = state.query,
                 onValueChange = { controller.setQuery(it, value.text) },
                 placeholder = "Rechercher",
+                focusRequester = queryFocus,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -136,6 +147,7 @@ fun SearchOverlay(
                 value = state.replaceText,
                 onValueChange = controller::setReplaceText,
                 placeholder = "Remplacer par",
+                focusRequester = replaceFocus,
                 trailing = {
                     Row {
                         TextButton(
@@ -195,6 +207,7 @@ private fun SearchFieldRow(
     placeholder: String,
     trailing: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -224,7 +237,16 @@ private fun SearchFieldRow(
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (focusRequester != null) {
+                                Modifier.focusRequester(focusRequester)
+                            } else {
+                                Modifier
+                            },
+                        ),
             )
         }
         trailing()

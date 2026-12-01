@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.lsp.QdLanguageService
 import dev.quarkdown.editor.android.lsp.documentationText
 import kotlinx.coroutines.withTimeoutOrNull
@@ -422,6 +424,7 @@ fun LspStatusBar(
     notice: String?,
     onHover: () -> Unit,
     isSaved: Boolean? = null,
+    wordCount: Int? = null,
     onDefinition: (() -> Unit)? = null,
     onSymbols: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -457,6 +460,12 @@ fun LspStatusBar(
                     text = "$diagnosticCount problème(s)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (wordCount != null) {
+                Text(
+                    text = pluralStringResource(R.plurals.word_count, wordCount, wordCount),
+                    style = MaterialTheme.typography.labelSmall,
                 )
             }
             if (notice != null) {

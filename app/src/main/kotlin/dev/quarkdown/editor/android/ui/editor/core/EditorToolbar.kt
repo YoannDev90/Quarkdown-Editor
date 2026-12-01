@@ -41,6 +41,7 @@ fun EditorToolbar(
     onRedo: () -> Unit,
     onToggleSearch: () -> Unit,
     onToggleDiff: () -> Unit = {},
+    onGoToLine: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -77,6 +78,17 @@ fun EditorToolbar(
                             canDiff -> MaterialTheme.colorScheme.onSurface
                             else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                         },
+                )
+            }
+            IconButton(onClick = onGoToLine) {
+                Text(
+                    text = "#",
+                    modifier =
+                        Modifier.semantics {
+                            contentDescription = "Aller à la ligne"
+                        },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             IconButton(onClick = onToggleSearch) {

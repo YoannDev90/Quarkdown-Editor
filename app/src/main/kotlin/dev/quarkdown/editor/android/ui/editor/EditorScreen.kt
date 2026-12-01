@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
@@ -71,8 +72,11 @@ import dev.quarkdown.editor.editor.UndoRedoManager
 import dev.quarkdown.editor.editor.applyAutoClose
 import dev.quarkdown.editor.editor.applyAutoIndent
 import dev.quarkdown.editor.editor.applyTabIndent
+import dev.quarkdown.editor.editor.countWords
+import dev.quarkdown.editor.editor.editorShortcuts
 import dev.quarkdown.editor.editor.editorTabShortcut
-import dev.quarkdown.editor.editor.editorUndoRedoShortcuts
+import dev.quarkdown.editor.editor.lineCount
+import dev.quarkdown.editor.editor.lineStartOffset
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -102,6 +106,9 @@ fun EditorScreen(
     val searchController = remember { SearchController() }
     val searchState by searchController.state.collectAsStateWithLifecycle()
     var searchOpen by remember { mutableStateOf(false) }
+    var focusReplace by remember { mutableStateOf(false) }
+    var goToLineOpen by rememberSaveable { mutableStateOf(false) }
+    var pendingJumpOffset by remember { mutableStateOf<Int?>(null) }
     var diffOpen by rememberSaveable { mutableStateOf(false) }
 
     // CONTRAT agent 6 (plan 6 §6) : `savedText` = base du diff, `editorConfig`
@@ -252,9 +259,18 @@ fun EditorScreen(
                 Modifier.width(unwrappedWidthDp).horizontalScroll(horizontalScrollState)
             }
         ).onGloballyPositioned { fieldCoordinates = it }
-            .editorUndoRedoShortcuts(
+            .editorShortcuts(
                 onUndo = { undoRedo.undo()?.let(commit) },
                 onRedo = { undoRedo.redo()?.let(commit) },
+                onSave = viewModel::saveNow,
+                onFind = {
+                    focusReplace = false
+                    searchOpen = true
+                },
+                onReplace = {
+                    focusReplace = true
+                    searchOpen = true
+                },
             )
             // Tab insère l'indentation (`editorConfig` .editorconfig, sinon les
             // défauts du contrat) et est consommé : pas de traversée de focus.
@@ -288,10 +304,27 @@ fun EditorScreen(
         if (target != current) scrollState.animateScrollTo(target.roundToInt())
     }
 
+    // « Aller à la ligne » : le texte ne change pas, seule la sélection bouge,
+    // donc le layout courant reste valide pour calculer le rectangle cible.
+    LaunchedEffect(pendingJumpOffset) {
+        val offset = pendingJumpOffset ?: return@LaunchedEffect
+        val margin = with(density) { 96.dp.toPx() }
+        scrollState.scrollToTextOffset(
+            layoutResult = layoutResult,
+            fieldCoordinates = fieldCoordinates,
+            rootCoordinates = rootCoordinates,
+            cursorOffset = offset,
+            marginPx = margin,
+        )
+        pendingJumpOffset = null
+    }
+
     val lineNumbers =
         remember(value.text, layoutResult, wordWrap) {
             computeLineNumbers(value.text, layoutResult, softWrap = wordWrap)
         }
+
+    val words = remember(value.text) { countWords(value.text) }
 
     val cursorOffset = value.selection.end
     val rootSize = rootCoordinates?.size ?: IntSize.Zero
@@ -376,9 +409,11 @@ fun EditorScreen(
                     onRedo = { undoRedo.redo()?.let(commit) },
                     onToggleSearch = {
                         searchOpen = !searchOpen
+                        focusReplace = false
                         if (!searchOpen) searchController.clear()
                     },
                     onToggleDiff = { diffOpen = !diffOpen },
+                    onGoToLine = { goToLineOpen = true },
                 )
                 if (searchOpen) {
                     // Dans le topBar : le champ de texte ne peut pas être masqué.
@@ -386,8 +421,10 @@ fun EditorScreen(
                         controller = searchController,
                         value = value,
                         onValueChange = commit,
+                        autoFocusReplace = focusReplace,
                         onClose = {
                             searchOpen = false
+                            focusReplace = false
                             searchController.clear()
                         },
                     )
@@ -397,6 +434,7 @@ fun EditorScreen(
                     diagnosticCount = diagnostics.size,
                     notice = lspNotice,
                     isSaved = isSaved,
+                    wordCount = words,
                     onHover = { lspViewModel.requestHover(value) },
                     onDefinition = { lspViewModel.requestDefinition(value) },
                     onSymbols = lspViewModel::requestSymbols,
@@ -552,6 +590,20 @@ fun EditorScreen(
         DiffPanel(
             lines = diffLinesResult,
             onClose = { diffOpen = false },
+        )
+    }
+
+    if (goToLineOpen) {
+        GoToLineDialog(
+            maxLine = lineCount(value.text),
+            onDismiss = { goToLineOpen = false },
+            onConfirm = { line ->
+                goToLineOpen = false
+                lineStartOffset(value.text, line)?.let { offset ->
+                    commit(TextFieldValue(value.text, TextRange(offset)))
+                    pendingJumpOffset = offset
+                }
+            },
         )
     }
 }

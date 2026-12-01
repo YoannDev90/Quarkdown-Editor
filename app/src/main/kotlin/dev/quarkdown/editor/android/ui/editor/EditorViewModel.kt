@@ -576,6 +576,16 @@ class EditorViewModel(
     }
 
     /**
+     * Sauvegarde immédiate du buffer courant (Ctrl+S). Contrairement à
+     * [saveToUri], elle couvre aussi un onglet sans URI (démo interne,
+     * brouillon) via [saveCurrent].
+     */
+    fun saveNow() {
+        val tab = activeTab() ?: return
+        viewModelScope.launch { saveCurrent(_value.value.text, tab) }
+    }
+
+    /**
      * Sauvegarde vers une nouvelle URI (issue de `CreateDocument`) : prend le
      * grant, écrit le contenu, puis l'URI est adoptée par l'onglet actif.
      * En cas d'échec l'URI courante n'est pas remplacée et le buffer reste dirty.
