@@ -1,6 +1,8 @@
 package dev.quarkdown.editor.android.preview
 
 import android.content.Context
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -255,6 +257,15 @@ fun PreviewScreen(
                 if (content == null) return@ExportToolbar
                 pdfLauncher.launch("quarkdown.pdf")
             },
+            onPrint = {
+                val view = webView ?: return@ExportToolbar
+                val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                printManager?.print(
+                    "Quarkdown",
+                    view.createPrintDocumentAdapter("Quarkdown"),
+                    PrintAttributes.Builder().build(),
+                )
+            },
             modifier =
                 Modifier
                     .align(Alignment.TopEnd)
@@ -274,6 +285,7 @@ private fun ExportToolbar(
     enabled: Boolean,
     onShare: () -> Unit,
     onExportPdf: () -> Unit,
+    onPrint: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -310,6 +322,16 @@ private fun ExportToolbar(
             ) {
                 Text(
                     text = stringResource(R.string.label_pdf),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            TextButton(
+                onClick = onPrint,
+                enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_print),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

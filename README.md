@@ -15,6 +15,13 @@ built in Kotlin & Jetpack Compose.
 | Recent documents | ✅ |
 | Settings (font size, preview debounce, Material You) | ✅ |
 | Custom fonts (import `.ttf` / `.otf`) | ✅ |
+| Tabs, save / find / replace shortcuts, go-to-line, word count | ✅ |
+| Session restore (open tabs, drafts, cursor) | ✅ |
+| File tree: create, rename, delete | ✅ |
+| Preview: heading table of contents, zoom, HTML share, PDF export, print | ✅ |
+| Bracket-pair highlighting | ✅ |
+| French / English UI (Android string resources) | ✅ |
+| Code folding | ❌ |
 
 ## Architecture
 
@@ -107,6 +114,10 @@ app/src/main/
 - Two Quarkdown classes reference `java.awt` (fonts/colors) → `NoClassDefFoundError` if used; wrapped in try/catch with graceful degradation.
 - Mermaid / node / network features are degraded on Android (no node runtime).
 - APK size ~30–40 MB (jars + embedded assets).
+- Code folding is not implemented: the legacy `BasicTextField` API exposes
+  no viewport-level folding, and a hidden-range visual transformation would
+  break caret offsets while editing. Deferred until the editor migrates to
+  `TextFieldState` / a dedicated text view.
 
 ## Acknowledgements
 

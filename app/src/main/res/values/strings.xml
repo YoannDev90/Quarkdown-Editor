@@ -200,4 +200,5 @@
     <string name="preview_zoom_in">Zoom avant</string>
     <string name="preview_zoom_out">Zoom arrière</string>
 
+    <string name="action_print">Imprimer</string>
 </resources>
