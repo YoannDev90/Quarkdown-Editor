@@ -409,9 +409,17 @@ private class SafDir(
     override fun readText(entry: TreeEntry): String? =
         runCatching {
             resolver.openInputStream(Uri.parse(entry.uri))?.use { stream ->
-                val bytes = stream.readNBytes(MAX_SEARCH_FILE_CHARS + 1)
-                if (bytes.size > MAX_SEARCH_FILE_CHARS) return null
-                bytes.toString(Charsets.UTF_8)
+                // Borné avant décodage : un fichier trop gros n'est pas indexé.
+                // (readNBytes est API 33, minSdk 26 → boucle manuelle.)
+                val buffer = ByteArray(MAX_SEARCH_FILE_CHARS + 1)
+                var total = 0
+                while (total < buffer.size) {
+                    val read = stream.read(buffer, total, buffer.size - total)
+                    if (read < 0) break
+                    total += read
+                }
+                if (total > MAX_SEARCH_FILE_CHARS) return null
+                buffer.copyOf(total).toString(Charsets.UTF_8)
             }
         }.getOrNull()
 

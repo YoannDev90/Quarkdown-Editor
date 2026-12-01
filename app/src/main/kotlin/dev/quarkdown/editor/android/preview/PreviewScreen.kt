@@ -91,15 +91,7 @@ fun PreviewScreen(
     // et préserve le scroll mémorisé à l'ouverture.
     var lastSyncedSection by remember { mutableIntStateOf(syncSection ?: Int.MIN_VALUE) }
     val currentOnHeadingClick = rememberUpdatedState(onHeadingClick)
-    val headingBridge =
-        remember {
-            object {
-                @JavascriptInterface
-                fun onHeading(index: Int) {
-                    currentOnHeadingClick.value?.invoke(index)
-                }
-            }
-        }
+    val headingBridge = remember { HeadingClickBridge { currentOnHeadingClick.value } }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -383,7 +375,7 @@ private fun createWebView(
     sandboxRoots: () -> List<File>,
     zoomPercent: () -> Int,
     onHeadings: (List<TocEntry>) -> Unit,
-    headingBridge: Any,
+    headingBridge: HeadingClickBridge,
 ): WebView =
     WebView(context).apply {
         settings.javaScriptEnabled = true
@@ -612,6 +604,16 @@ internal const val HEADINGS_JS = """
   }).filter(function(h) { return h.text.length > 0; });
 })();
 """
+
+/** Relais `window.QdEditor.onHeading` → clic Compose sur un titre. */
+private class HeadingClickBridge(
+    private val current: () -> ((Int) -> Unit)?,
+) {
+    @JavascriptInterface
+    fun onHeading(index: Int) {
+        current()?.invoke(index)
+    }
+}
 
 /** Installe les clics sur les titres rendus, relayés vers `QdEditor.onHeading`. */
 internal const val HEADING_HOOKS_JS = """
