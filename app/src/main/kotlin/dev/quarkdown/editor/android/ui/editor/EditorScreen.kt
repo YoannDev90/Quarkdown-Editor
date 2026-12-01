@@ -52,6 +52,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.quarkdown.editor.android.R
+import dev.quarkdown.editor.android.highlight.BracketMatchTransformation
 import dev.quarkdown.editor.android.highlight.QuarkdownHighlighter
 import dev.quarkdown.editor.android.highlight.QuarkdownVisualTransformation
 import dev.quarkdown.editor.android.ui.editor.core.EditorMinimap
@@ -183,17 +184,23 @@ fun EditorScreen(
                 colors = colors,
             )
         }
+    val bracketTransformation: VisualTransformation =
+        remember(value.selection.start, colors) {
+            BracketMatchTransformation(value.selection.start, colors)
+        }
     val textTransformation =
         remember(
             diagnostics,
             highlightTransformation,
             searchTransformation,
+            bracketTransformation,
             colors,
         ) {
             CompositeVisualTransformation(
                 highlightTransformation,
                 DiagnosticsVisualTransformation(diagnostics, colors),
                 searchTransformation,
+                bracketTransformation,
             )
         }
 
