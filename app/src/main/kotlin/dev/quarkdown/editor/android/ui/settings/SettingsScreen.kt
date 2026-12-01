@@ -121,6 +121,15 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val exportedMessage = stringResource(R.string.settings_exported)
+    val exportFailedMessage = stringResource(R.string.settings_export_failed)
+    val readFailedMessage = stringResource(R.string.settings_read_failed)
+    val importedMessage = stringResource(R.string.settings_imported)
+    val invalidFileMessage = stringResource(R.string.settings_invalid_file)
+    val themeImportedMessage = stringResource(R.string.settings_theme_imported)
+    val themeInvalidMessage = stringResource(R.string.settings_theme_invalid)
+    val fontInstalledMessage = stringResource(R.string.settings_font_installed)
+    val fontInstallFailedMessage = stringResource(R.string.settings_font_install_failed)
 
     // Export : CreateDocument suggère le nom, on écrit le JSON via ContentResolver.
     val exportLauncher =
@@ -141,9 +150,9 @@ fun SettingsScreen(
                     }
                 snackbarHostState.showSnackbar(
                     if (success) {
-                        context.getString(R.string.settings_exported)
+                        exportedMessage
                     } else {
-                        context.getString(R.string.settings_export_failed)
+                        exportFailedMessage
                     },
                 )
             }
@@ -160,17 +169,17 @@ fun SettingsScreen(
                     try {
                         val json = readTextOrNull(context, uri)
                         if (json == null) {
-                            context.getString(R.string.settings_read_failed)
+                            readFailedMessage
                         } else {
                             viewModel.importSettings(json)
-                            context.getString(R.string.settings_imported)
+                            importedMessage
                         }
                     } catch (_: SettingsImportException) {
-                        context.getString(R.string.settings_invalid_file)
+                        invalidFileMessage
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        context.getString(R.string.settings_read_failed)
+                        readFailedMessage
                     }
                 snackbarHostState.showSnackbar(message)
             }
@@ -187,17 +196,17 @@ fun SettingsScreen(
                     try {
                         val json = readTextOrNull(context, uri)
                         if (json == null) {
-                            context.getString(R.string.settings_read_failed)
+                            readFailedMessage
                         } else {
                             viewModel.importTheme(json)
-                            context.getString(R.string.settings_theme_imported)
+                            themeImportedMessage
                         }
                     } catch (_: SettingsImportException) {
-                        context.getString(R.string.settings_theme_invalid)
+                        themeInvalidMessage
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        context.getString(R.string.settings_read_failed)
+                        readFailedMessage
                     }
                 snackbarHostState.showSnackbar(message)
             }
@@ -212,9 +221,9 @@ fun SettingsScreen(
             scope.launch {
                 val message =
                     if (viewModel.installFont(uri)) {
-                        context.getString(R.string.settings_font_installed)
+                        fontInstalledMessage
                     } else {
-                        context.getString(R.string.settings_font_install_failed)
+                        fontInstallFailedMessage
                     }
                 snackbarHostState.showSnackbar(message)
             }

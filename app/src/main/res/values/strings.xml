@@ -111,11 +111,11 @@
     <string name="pdf_render_timeout">Le rendu PDF a dépassé le délai.</string>
     <string name="pdf_too_long">Document trop long pour l\'export PDF (%1$d pages, maximum %2$d).</string>
     <string name="pdf_write_failed">Échec de l\'écriture du PDF : %1$s</string>
-    <string name="preview_pdf_export_failed">Échec de l\'export PDF : %1$s</string>
-    <string name="preview_pdf_open_failed">Ouverture du PDF impossible : %1$s</string>
+    <string name="preview_pdf_export_failed">Échec de l\'export PDF</string>
+    <string name="preview_pdf_open_failed">Ouverture du PDF impossible</string>
     <string name="preview_pdf_saved">PDF enregistré.</string>
     <string name="preview_placeholder">La preview s\'affichera ici.</string>
-    <string name="preview_share_failed">Échec du partage : %1$s</string>
+    <string name="preview_share_failed">Échec du partage</string>
     <string name="share_document">Partager le document</string>
 
     <!-- Réglages -->

@@ -58,6 +58,7 @@ import dev.quarkdown.editor.android.highlight.QuarkdownHighlighter
 import dev.quarkdown.editor.android.highlight.QuarkdownVisualTransformation
 import dev.quarkdown.editor.android.ui.editor.core.EditorMinimap
 import dev.quarkdown.editor.android.ui.editor.core.EditorToolbar
+import dev.quarkdown.editor.android.ui.editor.core.FoldingTransformation
 import dev.quarkdown.editor.android.ui.editor.core.LineNumbersGutter
 import dev.quarkdown.editor.android.ui.editor.core.MINIMAP_MIN_HEIGHT
 import dev.quarkdown.editor.android.ui.editor.core.MINIMAP_MIN_WIDTH

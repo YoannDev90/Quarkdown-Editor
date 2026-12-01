@@ -27,7 +27,7 @@ class FoldingTransformation(
             if (segment.collapsed) {
                 builder.pushStyle(markerStyle)
                 builder.append(folded.display.substring(segment.displayStart, segment.displayEnd))
-                builder.popStyle()
+                builder.pop()
             } else {
                 builder.append(text.subSequence(segment.origStart, segment.origEnd))
             }

@@ -85,6 +85,12 @@ fun PreviewScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Résolus à la composition (LocalContext n'est pas configuration-aware
+    // pour les ressources, cf. lint LocalContextGetResourceValueCall).
+    val pdfSavedMessage = stringResource(R.string.preview_pdf_saved)
+    val pdfOpenFailedMessage = stringResource(R.string.preview_pdf_open_failed)
+    val pdfExportFailedMessage = stringResource(R.string.preview_pdf_export_failed)
+    val shareFailedMessage = stringResource(R.string.preview_share_failed)
     // Dossiers que la WebView peut lire : le bac à sable bloque le reste du
     // stockage applicatif (voir WebViewSandbox).
     val sandboxRoots = remember { SandboxRoots() }
@@ -102,19 +108,15 @@ fun PreviewScreen(
                 scope.launch {
                     runCatching { pdfExporter.exportPdf(file, uri) }
                         .onSuccess {
-                            Toast.makeText(context, context.getString(R.string.preview_pdf_saved), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, pdfSavedMessage, Toast.LENGTH_SHORT).show()
                             // Lecture dans le lecteur système : voir PdfExporter.openPdf.
                             runCatching { pdfExporter.openPdf(uri) }
                                 .onFailure { e ->
-                                    val message =
-                                        (e as? PdfOpenException)?.userMessage
-                                            ?: context.getString(R.string.preview_pdf_open_failed, e.message ?: e)
+                                    val message = (e as? PdfOpenException)?.userMessage ?: pdfOpenFailedMessage
                                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                                 }
                         }.onFailure { e ->
-                            val message =
-                                (e as? PdfExportException)?.userMessage
-                                    ?: context.getString(R.string.preview_pdf_export_failed, e.message ?: e)
+                            val message = (e as? PdfExportException)?.userMessage ?: pdfExportFailedMessage
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                 }
@@ -246,9 +248,7 @@ fun PreviewScreen(
                 scope.launch {
                     runCatching { htmlExporter.shareHtml(file) }
                         .onFailure { e ->
-                            val message =
-                                (e as? HtmlExportException)?.userMessage
-                                    ?: context.getString(R.string.preview_share_failed, e.message ?: e)
+                            val message = (e as? HtmlExportException)?.userMessage ?: shareFailedMessage
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                 }

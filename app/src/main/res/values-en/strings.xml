@@ -111,11 +111,11 @@
     <string name="pdf_render_timeout">PDF rendering timed out.</string>
     <string name="pdf_too_long">Document too long for PDF export (%1$d pages, maximum %2$d).</string>
     <string name="pdf_write_failed">PDF write failed: %1$s</string>
-    <string name="preview_pdf_export_failed">PDF export failed: %1$s</string>
-    <string name="preview_pdf_open_failed">Cannot open PDF: %1$s</string>
+    <string name="preview_pdf_export_failed">PDF export failed</string>
+    <string name="preview_pdf_open_failed">Cannot open PDF</string>
     <string name="preview_pdf_saved">PDF saved.</string>
     <string name="preview_placeholder">The preview will appear here.</string>
-    <string name="preview_share_failed">Sharing failed: %1$s</string>
+    <string name="preview_share_failed">Sharing failed</string>
     <string name="share_document">Share document</string>
 
     <!-- Settings -->
