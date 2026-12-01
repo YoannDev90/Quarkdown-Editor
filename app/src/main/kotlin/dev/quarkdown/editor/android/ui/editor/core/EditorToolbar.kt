@@ -44,12 +44,16 @@ fun EditorToolbar(
     onToggleSearch: () -> Unit,
     onToggleDiff: () -> Unit = {},
     onGoToLine: () -> Unit = {},
+    canFold: Boolean = false,
+    foldActive: Boolean = false,
+    onToggleFold: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val undoLabel = stringResource(R.string.action_undo)
     val redoLabel = stringResource(R.string.action_redo)
     val diffLabel = stringResource(R.string.editor_diff_toolbar)
     val goToLineLabel = stringResource(R.string.action_go_to_line)
+    val foldLabel = stringResource(if (foldActive) R.string.fold_expand else R.string.fold_collapse)
     val searchLabel = stringResource(R.string.action_search)
 
     Surface(
@@ -75,6 +79,19 @@ fun EditorToolbar(
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
+            IconButton(onClick = onToggleFold, enabled = canFold) {
+                Text(
+                    text = "⌄",
+                    modifier = Modifier.semantics { contentDescription = foldLabel },
+                    style = MaterialTheme.typography.titleMedium,
+                    color =
+                        if (foldActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = if (canFold) 1f else 0.38f)
+                        },
+                )
+            }
             TextButton(onClick = onToggleDiff, enabled = canDiff) {
                 Text(
                     // Même pattern a11y (323a2ea) : glyphes Unicode + description.

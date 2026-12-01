@@ -21,7 +21,7 @@ built in Kotlin & Jetpack Compose.
 | Preview: heading table of contents, zoom, HTML share, PDF export, print | ✅ |
 | Bracket-pair highlighting | ✅ |
 | French / English UI (Android string resources) | ✅ |
-| Code folding | ❌ |
+| Code folding (heading sections, fenced code blocks) | ✅ |
 
 ## Architecture
 
@@ -114,10 +114,10 @@ app/src/main/
 - Two Quarkdown classes reference `java.awt` (fonts/colors) → `NoClassDefFoundError` if used; wrapped in try/catch with graceful degradation.
 - Mermaid / node / network features are degraded on Android (no node runtime).
 - APK size ~30–40 MB (jars + embedded assets).
-- Code folding is not implemented: the legacy `BasicTextField` API exposes
-  no viewport-level folding, and a hidden-range visual transformation would
-  break caret offsets while editing. Deferred until the editor migrates to
-  `TextFieldState` / a dedicated text view.
+- Code folding is implemented as a visual transformation: folded ranges are
+  replaced by a `⋯` marker and the caret/offset mapping stays on the source
+  text. Folding is disabled while searching or jumping to a line, and a fold
+  reopens as soon as the caret enters its range.
 
 ## Acknowledgements
 

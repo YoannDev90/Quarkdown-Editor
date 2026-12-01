@@ -201,4 +201,8 @@
     <string name="preview_zoom_out">Zoom out</string>
 
     <string name="action_print">Print</string>
+    <!-- Folding -->
+    <string name="fold_collapse">Fold section</string>
+    <string name="fold_expand">Unfold section</string>
+
 </resources>

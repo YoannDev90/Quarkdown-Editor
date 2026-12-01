@@ -201,4 +201,8 @@
     <string name="preview_zoom_out">Zoom arrière</string>
 
     <string name="action_print">Imprimer</string>
+    <!-- Pliage -->
+    <string name="fold_collapse">Replier la section</string>
+    <string name="fold_expand">Déplier la section</string>
+
 </resources>

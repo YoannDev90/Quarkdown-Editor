@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -70,6 +71,8 @@ import dev.quarkdown.editor.android.ui.theme.LocalEditorMinimap
 import dev.quarkdown.editor.android.ui.theme.LocalEditorWordWrap
 import dev.quarkdown.editor.diff.diffLines
 import dev.quarkdown.editor.document.applyEditorConfig
+import dev.quarkdown.editor.editor.CodeFolding
+import dev.quarkdown.editor.editor.FoldedText
 import dev.quarkdown.editor.editor.SearchController
 import dev.quarkdown.editor.editor.UndoRedoManager
 import dev.quarkdown.editor.editor.applyAutoClose
@@ -188,12 +191,49 @@ fun EditorScreen(
         remember(value.selection.start, colors) {
             BracketMatchTransformation(value.selection.start, colors)
         }
+
+    // Pliage : sections de titres et blocs de code. Les plis sont recalculés à
+    // chaque frappe ; un pli dont la plage contient le curseur se rouvre, ce
+    // qui rend aussi le marqueur « ⋯ » cliquable (le tap y place le curseur).
+    val foldRegions = remember(value.text) { CodeFolding.regions(value.text) }
+    var foldedStarts by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    LaunchedEffect(loadGeneration) { foldedStarts = emptySet() }
+    LaunchedEffect(value.selection.end, foldRegions) {
+        val valid = foldRegions.map { it.startLine }.toSet()
+        val expanded =
+            foldRegions
+                .filter { value.selection.end in it.startOffset..it.endOffset }
+                .map { it.startLine }
+                .toSet()
+        val next = (foldedStarts intersect valid) - expanded
+        if (next != foldedStarts) foldedStarts = next
+    }
+    val activeFolds = remember(foldRegions, foldedStarts) { foldRegions.filter { it.startLine in foldedStarts } }
+    val foldedText =
+        remember(value.text, activeFolds) {
+            CodeFolding.folded(
+                text = value.text,
+                regions = activeFolds,
+                foldedStartLines = activeFolds.map { it.startLine }.toSet(),
+                marker = "⋯",
+            )
+        }
+    val foldMarkerStyle = SpanStyle(color = colors.primary, background = colors.primary.copy(alpha = 0.12f))
+    val foldingTransformation: VisualTransformation =
+        remember(foldedText, foldMarkerStyle) { FoldingTransformation(foldedText, foldMarkerStyle) }
+    val cursorLine =
+        remember(value.text, value.selection.end) {
+            value.text.take(value.selection.end.coerceIn(0, value.text.length)).count { it == '\n' }
+        }
+    val foldTarget = foldRegions.firstOrNull { cursorLine in it.startLine..it.endLine }
+    val foldActive = foldTarget != null && foldTarget.startLine in foldedStarts
     val textTransformation =
         remember(
             diagnostics,
             highlightTransformation,
             searchTransformation,
             bracketTransformation,
+            foldingTransformation,
             colors,
         ) {
             CompositeVisualTransformation(
@@ -201,6 +241,7 @@ fun EditorScreen(
                 DiagnosticsVisualTransformation(diagnostics, colors),
                 searchTransformation,
                 bracketTransformation,
+                foldingTransformation,
             )
         }
 
@@ -329,8 +370,15 @@ fun EditorScreen(
     }
 
     val lineNumbers =
-        remember(value.text, layoutResult, wordWrap) {
-            computeLineNumbers(value.text, layoutResult, softWrap = wordWrap)
+        remember(value.text, foldedText, layoutResult, wordWrap) {
+            if (!foldedText.hasCollapsed) {
+                computeLineNumbers(value.text, layoutResult, softWrap = wordWrap)
+            } else {
+                // Les numéros restent ceux du document source : un pli saute
+                // des lignes au lieu de renuméroter la suite.
+                val displayNumbers = computeLineNumbers(foldedText.display, layoutResult, softWrap = wordWrap)
+                mapFoldedLineNumbers(foldedText, displayNumbers)
+            }
         }
 
     val words = remember(value.text) { countWords(value.text) }
@@ -419,10 +467,30 @@ fun EditorScreen(
                     onToggleSearch = {
                         searchOpen = !searchOpen
                         focusReplace = false
+                        foldedStarts = emptySet()
                         if (!searchOpen) searchController.clear()
                     },
                     onToggleDiff = { diffOpen = !diffOpen },
-                    onGoToLine = { goToLineOpen = true },
+                    onGoToLine = {
+                        goToLineOpen = true
+                        foldedStarts = emptySet()
+                    },
+                    canFold = foldTarget != null,
+                    foldActive = foldActive,
+                    onToggleFold = {
+                        val target = foldTarget
+                        if (target != null) {
+                            if (foldActive) {
+                                foldedStarts = foldedStarts - target.startLine
+                            } else {
+                                foldedStarts = foldedStarts + target.startLine
+                                // Sinon le pli se rouvrirait aussitôt : le
+                                // curseur est encore dans la plage masquée.
+                                val caret = (target.startOffset - 1).coerceAtLeast(0)
+                                commit(value.copy(selection = TextRange(caret, caret)))
+                            }
+                        }
+                    },
                 )
                 if (searchOpen) {
                     // Dans le topBar : le champ de texte ne peut pas être masqué.
@@ -636,4 +704,26 @@ private fun overlayAnchor(
     val x = cursorAnchor.x.coerceIn(0f, maxX)
     val y = (cursorAnchor.y + gap).coerceIn(0f, maxY)
     return IntOffset(x.roundToInt(), y.roundToInt())
+}
+
+/**
+ * Convertit les numéros de ligne du texte replié en numéros du texte source.
+ *
+ * [displayNumbers] est indexé par ligne visualisée ; null marque une ligne de
+ * continuation du word wrap, conservée telle quelle.
+ */
+private fun mapFoldedLineNumbers(
+    folded: FoldedText,
+    displayNumbers: List<Int?>,
+): List<Int?> {
+    val starts = ArrayList<Int>()
+    starts += 0
+    folded.display.forEachIndexed { index, char -> if (char == '\n') starts += index + 1 }
+    return displayNumbers.map { number ->
+        number?.let { displayLine ->
+            val start = starts.getOrElse(displayLine - 1) { folded.display.length }
+            val original = folded.transformedToOriginal(start).coerceIn(0, folded.source.length)
+            folded.source.take(original).count { it == '\n' } + 1
+        }
+    }
 }
