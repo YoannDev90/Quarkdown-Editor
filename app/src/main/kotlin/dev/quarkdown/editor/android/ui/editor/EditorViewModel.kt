@@ -578,6 +578,11 @@ class EditorViewModel(
         }
     }
 
+    /** Demande un saut vers [line] dans l'onglet actif (aperçu → éditeur). */
+    fun requestJumpToLine(line: Int) {
+        _pendingJumpLine.value = line
+    }
+
     /** Efface la ligne demandée par [openFromUri]. */
     fun consumePendingJumpLine() {
         _pendingJumpLine.value = null

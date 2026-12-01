@@ -3,6 +3,7 @@ package dev.quarkdown.editor.android.preview
 import android.content.Context
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -36,12 +37,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +78,8 @@ fun PreviewScreen(
     state: PreviewState,
     modifier: Modifier = Modifier,
     scrollMemory: PreviewScrollMemory = remember { PreviewScrollMemory() },
+    syncSection: Int? = null,
+    onHeadingClick: ((Int) -> Unit)? = null,
 ) {
     val content = state as? PreviewState.Content
     var loadedVersion by remember { mutableLongStateOf(-1L) }
@@ -82,6 +87,19 @@ fun PreviewScreen(
     var zoomPercent by remember { mutableIntStateOf(100) }
     var appliedZoom by remember { mutableIntStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    // Dernière section suivie : évite de re-scroller sur chaque recomposition
+    // et préserve le scroll mémorisé à l'ouverture.
+    var lastSyncedSection by remember { mutableIntStateOf(syncSection ?: Int.MIN_VALUE) }
+    val currentOnHeadingClick = rememberUpdatedState(onHeadingClick)
+    val headingBridge =
+        remember {
+            object {
+                @JavascriptInterface
+                fun onHeading(index: Int) {
+                    currentOnHeadingClick.value?.invoke(index)
+                }
+            }
+        }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -123,6 +141,15 @@ fun PreviewScreen(
             }
         }
 
+    // Curseur → aperçu : ne défile que sur un changement de section.
+    LaunchedEffect(syncSection, headings, content?.version) {
+        val section = syncSection ?: return@LaunchedEffect
+        if (section == lastSyncedSection || content == null) return@LaunchedEffect
+        val target = headings.getOrNull(section) ?: return@LaunchedEffect
+        lastSyncedSection = section
+        webView?.evaluateJavascript(scrollToHeadingJs(target.id), null)
+    }
+
     Box(
         modifier =
             modifier
@@ -139,6 +166,7 @@ fun PreviewScreen(
                     sandboxRoots = { sandboxRoots.value },
                     zoomPercent = { zoomPercent },
                     onHeadings = { headings = it },
+                    headingBridge = headingBridge,
                 )
             },
             update = { webViewInstance ->
@@ -355,6 +383,7 @@ private fun createWebView(
     sandboxRoots: () -> List<File>,
     zoomPercent: () -> Int,
     onHeadings: (List<TocEntry>) -> Unit,
+    headingBridge: Any,
 ): WebView =
     WebView(context).apply {
         settings.javaScriptEnabled = true
@@ -371,6 +400,7 @@ private fun createWebView(
         settings.displayZoomControls = false
         settings.textZoom = 100
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        addJavascriptInterface(headingBridge, "QdEditor")
         webViewClient = PreviewWebViewClient(scrollMemory, sandboxRoots, zoomPercent, onHeadings)
         // Inspection possible via chrome://inspect, mais seulement en debug.
         if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
@@ -413,7 +443,11 @@ private class PreviewWebViewClient(
         super.onPageFinished(view, url)
         view?.evaluateJavascript(MOBILE_PAGED_FIX_JS, null)
         view?.evaluateJavascript(zoomJs(zoomPercent()), null)
-        view?.evaluateJavascript(HEADINGS_JS) { raw -> onHeadings(parseHeadings(raw)) }
+        view?.evaluateJavascript(HEADINGS_JS) { raw ->
+            onHeadings(parseHeadings(raw))
+            // Titre cliqué → l'éditeur saute à la ligne du titre.
+            view.evaluateJavascript(HEADING_HOOKS_JS, null)
+        }
         view?.evaluateJavascript(restoreScrollJs(scrollMemory), null)
     }
 }
@@ -576,6 +610,21 @@ internal const val HEADINGS_JS = """
     if (!h.id) h.id = 'qd-h-' + i;
     return { level: parseInt(h.tagName.substring(1), 10), text: (h.textContent || '').trim(), id: h.id };
   }).filter(function(h) { return h.text.length > 0; });
+})();
+"""
+
+/** Installe les clics sur les titres rendus, relayés vers `QdEditor.onHeading`. */
+internal const val HEADING_HOOKS_JS = """
+(function() {
+  if (window.__qdHooks) return;
+  window.__qdHooks = true;
+  var hs = document.querySelectorAll('h1,h2,h3,h4,h5,h6');
+  Array.prototype.forEach.call(hs, function(h, i) {
+    h.style.cursor = 'pointer';
+    h.addEventListener('click', function() {
+      if (window.QdEditor) window.QdEditor.onHeading(i);
+    });
+  });
 })();
 """
 

@@ -74,6 +74,8 @@ import dev.quarkdown.editor.android.ui.files.RecentsOverlay
 import dev.quarkdown.editor.android.ui.files.TreeOverlay
 import dev.quarkdown.editor.android.ui.settings.SettingsScreen
 import dev.quarkdown.editor.document.DocTab
+import dev.quarkdown.editor.editor.headingLineAt
+import dev.quarkdown.editor.editor.headingSectionAt
 
 /**
  * Racine de l'application : onglets éditeur + onglets Aperçu, arbre SAF.
@@ -89,6 +91,7 @@ fun QuarkdownApp() {
     val previewViewModel: PreviewViewModel = viewModel()
 
     val text by editorViewModel.text.collectAsStateWithLifecycle()
+    val editorValue by editorViewModel.value.collectAsStateWithLifecycle()
     val isSaved by editorViewModel.isSaved.collectAsStateWithLifecycle()
     val isReadOnly by editorViewModel.isReadOnly.collectAsStateWithLifecycle()
     val currentUri by editorViewModel.currentUri.collectAsStateWithLifecycle()
@@ -106,6 +109,16 @@ fun QuarkdownApp() {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showRecents by rememberSaveable { mutableStateOf(false) }
     var showTree by rememberSaveable { mutableStateOf(false) }
+    // Aperçu synchronisé : section du curseur (onglet actif) et retour par clic
+    // sur un titre rendu. Hors onglet actif, le curseur n'est pas connu.
+    val previewText = previewFor?.let { id -> if (id == activeTabId) editorValue.text else editorViewModel.textOf(id) }
+    val previewSyncSection =
+        previewText?.let { source ->
+            previewFor?.takeIf { it == activeTabId }?.let { headingSectionAt(source, editorValue.selection.start) }
+        }
+    val onPreviewHeadingClick: (Int) -> Unit = { index ->
+        previewText?.let { source -> headingLineAt(source, index)?.let(editorViewModel::requestJumpToLine) }
+    }
     var treeRoot by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Les ids d'onglets sont éphémères : après une mort de process le compteur
@@ -344,6 +357,8 @@ fun QuarkdownApp() {
                                     state = previewState,
                                     scrollMemory = previewScrollMemory,
                                     modifier = previewModifier,
+                                    syncSection = previewSyncSection,
+                                    onHeadingClick = onPreviewHeadingClick,
                                 )
                             },
                         )
@@ -353,6 +368,8 @@ fun QuarkdownApp() {
                             state = previewState,
                             scrollMemory = previewScrollMemory,
                             modifier = Modifier.fillMaxSize(),
+                            syncSection = previewSyncSection,
+                            onHeadingClick = onPreviewHeadingClick,
                         )
 
                     else ->
