@@ -165,4 +165,22 @@ class HtmlExporterTest : QuarkdownTest() {
             assertFalse("theme/ inliné", text.contains("""href="./theme/"""))
             assertTrue("Le CSS du thème est embarqué", text.contains("<style>"))
         }
+
+    @Test
+    fun `exportHtml - une reference hors du dossier de compilation reste externe`() =
+        runBlocking {
+            // `../secret.png` sort du dossier de compilation : ne doit pas être lu
+            // ni encodé (divulgation) — la référence reste telle quelle.
+            val outside = File(context.cacheDir, "secret.png").apply { writeText("SECRET") }
+            try {
+                val source = writeCompilation("""<html><body><img src="../secret.png"></body></html>""")
+
+                val text = exporter.exportHtml(source).readText()
+
+                assertFalse("Pas d'inline hors dossier", text.contains("U0VDUkVU"))
+                assertTrue("Référence conservée", text.contains("""src="../secret.png""""))
+            } finally {
+                outside.delete()
+            }
+        }
 }

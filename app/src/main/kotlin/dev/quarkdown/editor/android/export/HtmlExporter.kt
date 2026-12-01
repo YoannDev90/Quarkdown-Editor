@@ -166,15 +166,27 @@ class HtmlExporter(
         return result
     }
 
-    /** Résout une référence relative de [baseDir], ou null si absente/non locale. */
+    /**
+     * Résout une référence relative de [baseDir], ou null si absente, hors du
+     * dossier de compilation, ou trop volumineuse pour être inlinée.
+     *
+     * La containment est **lexicale** (`Path.normalize()`, sans résoudre les
+     * liens) : elle bloque les traversées `../` tout en conservant les symlinks
+     * du runtime posés par le compilateur. Un fichier dépassant
+     * [MAX_INLINE_BYTES] est laissé en référence externe plutôt que de risquer
+     * un OOM à l'encodage base64.
+     */
     private fun resolveLocal(
         baseDir: File,
         ref: String,
     ): File? {
         val cleaned = ref.substringBefore('?').substringBefore('#').removePrefix("./")
         if (cleaned.isEmpty() || cleaned.startsWith("/")) return null
-        val file = File(baseDir, cleaned)
-        return file.takeIf { it.isFile }
+        val base = runCatching { baseDir.absoluteFile.toPath().normalize() }.getOrNull() ?: return null
+        val target = runCatching { File(baseDir, cleaned).absoluteFile.toPath().normalize() }.getOrNull() ?: return null
+        if (!target.startsWith(base)) return null
+        val file = target.toFile()
+        return file.takeIf { it.isFile && it.length() <= MAX_INLINE_BYTES }
     }
 
     private fun toDataUri(file: File): String? {
@@ -207,6 +219,9 @@ class HtmlExporter(
 
         private const val DEFAULT_FILE_NAME = "quarkdown-document"
         private const val MAX_FILENAME_LENGTH = 64
+
+        /** Plafond d'inlining par ressource (évite un OOM base64 sur un gros média). */
+        private const val MAX_INLINE_BYTES = 8L * 1024 * 1024
         private val UNSAFE_FILENAME_CHARS = Regex("""[^a-z0-9àâäéèêëïîôùûüç]+""")
         private val TITLE_REGEX = Regex("""<title[^>]*>([^<]+)</title>""", RegexOption.IGNORE_CASE)
         private val SCRIPT_SRC_REGEX =

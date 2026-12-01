@@ -127,18 +127,27 @@ class DocumentRepository(
             else -> null
         }
 
-    /** Écrit [content] en UTF-8 sur une URI (mode "wt" = truncate pour `content://`). */
+    /**
+     * Écrit [content] en UTF-8 sur une URI (mode "wt" = truncate pour `content://`).
+     *
+     * Lève si le provider n'ouvre pas de flux : sans cela, l'appelant marquerait
+     * l'onglet sauvegardé alors que rien n'a été écrit (perte silencieuse).
+     */
     fun writeText(
         uri: Uri,
         content: String,
     ) {
         when (uri.scheme) {
-            "content" ->
-                context.contentResolver
-                    .openOutputStream(uri, "wt")
-                    ?.bufferedWriter(Charsets.UTF_8)
-                    ?.use { it.write(content) }
-            "file" -> uri.path?.let { File(it).writeText(content) }
+            "content" -> {
+                val stream =
+                    context.contentResolver.openOutputStream(uri, "wt")
+                        ?: throw java.io.IOException("Flux d'écriture indisponible pour $uri")
+                stream.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
+            }
+            "file" -> {
+                val path = uri.path ?: throw java.io.IOException("Chemin de fichier absent pour $uri")
+                File(path).writeText(content)
+            }
         }
     }
 
