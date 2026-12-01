@@ -7,8 +7,11 @@ import android.graphics.Color
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.view.View
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import dev.quarkdown.editor.android.preview.WebViewSandbox
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -112,7 +115,7 @@ class PdfExporter(
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
-            settings.allowContentAccess = true
+            settings.allowContentAccess = false
             @Suppress("DEPRECATION")
             settings.allowFileAccessFromFileURLs = true
             settings.textZoom = 100
@@ -130,8 +133,27 @@ class PdfExporter(
         sourceHtml: File,
     ) {
         val loaded = CompletableDeferred<Unit>()
+        // Même confinement que l'aperçu : le HTML du document est non fiable.
+        val sandboxRoots =
+            listOfNotNull(sourceHtml.parentFile, File(appContext.filesDir, "quarkdown-install"))
         webView.webViewClient =
             object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): WebResourceResponse? {
+                    val url = request?.url?.toString() ?: return null
+                    return if (WebViewSandbox.isAllowed(url, sandboxRoots)) null else WebViewSandbox.blocked()
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): Boolean {
+                    val url = request?.url?.toString() ?: return true
+                    return !WebViewSandbox.isAllowed(url, sandboxRoots)
+                }
+
                 override fun onPageFinished(
                     view: WebView?,
                     url: String?,
@@ -224,10 +246,14 @@ class PdfExporter(
                 document.finishPage(page)
             }
 
-            val descriptor =
-                appContext.contentResolver.openFileDescriptor(destination, "w")
-                    ?: throw PdfExportException("Impossible d'ouvrir la destination du PDF.")
-            descriptor.use { document.writeTo(FileOutputStream(it.fileDescriptor)) }
+            // L'écriture du PDF ne dépend pas de la WebView : la sortir du thread
+            // principal évite un ANR sur un document long (jusqu'à MAX_PAGES).
+            withContext(Dispatchers.IO) {
+                val descriptor =
+                    appContext.contentResolver.openFileDescriptor(destination, "w")
+                        ?: throw PdfExportException("Impossible d'ouvrir la destination du PDF.")
+                descriptor.use { document.writeTo(FileOutputStream(it.fileDescriptor)) }
+            }
         } catch (e: PdfExportException) {
             throw e
         } catch (e: Exception) {

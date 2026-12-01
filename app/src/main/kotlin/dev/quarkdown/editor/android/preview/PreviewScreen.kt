@@ -1,6 +1,8 @@
 package dev.quarkdown.editor.android.preview
 
 import android.content.Context
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -48,6 +50,7 @@ import dev.quarkdown.editor.android.export.PdfExportException
 import dev.quarkdown.editor.android.export.PdfExporter
 import dev.quarkdown.editor.android.export.PdfOpenException
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Affiche la compilation Quarkdown dans une WebView.
@@ -67,6 +70,9 @@ fun PreviewScreen(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // Dossiers que la WebView peut lire : le bac à sable bloque le reste du
+    // stockage applicatif (voir WebViewSandbox).
+    val sandboxRoots = remember { SandboxRoots() }
     // Exporters stateless (contexte applicatif) : instanciés une fois par composition.
     val htmlExporter = remember(context) { HtmlExporter(context) }
     val pdfExporter = remember(context) { PdfExporter(context) }
@@ -109,8 +115,15 @@ fun PreviewScreen(
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
-            factory = { context -> createWebView(context, scrollMemory) },
+            factory = { context -> createWebView(context, scrollMemory) { sandboxRoots.value } },
             update = { webView ->
+                if (content != null) {
+                    sandboxRoots.value =
+                        listOfNotNull(
+                            content.htmlFile.parentFile,
+                            File(context.filesDir, "quarkdown-install"),
+                        )
+                }
                 if (content != null && loadedVersion != content.version) {
                     // Mémorise le scroll de la page affichée avant de recharger,
                     // pour le restaurer une fois la nouvelle version rendue.
@@ -276,14 +289,16 @@ private fun CenteredOverlay(content: @Composable () -> Unit) {
 private fun createWebView(
     context: Context,
     scrollMemory: PreviewScrollMemory,
+    sandboxRoots: () -> List<File>,
 ): WebView =
     WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.allowFileAccess = true
-        settings.allowContentAccess = true
+        settings.allowContentAccess = false
         // Les ressources (lib/theme/script) sont des liens symboliques dans le
         // même dossier : les sous-resources file:// doivent rester accessibles.
+        // La lecture reste confinée aux dossiers du bac à sable (WebViewSandbox).
         @Suppress("DEPRECATION")
         settings.allowFileAccessFromFileURLs = true
         settings.setSupportZoom(true)
@@ -291,7 +306,7 @@ private fun createWebView(
         settings.displayZoomControls = false
         settings.textZoom = 100
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        webViewClient = PreviewWebViewClient(scrollMemory)
+        webViewClient = PreviewWebViewClient(scrollMemory, sandboxRoots)
         // Inspection possible via chrome://inspect, mais seulement en debug.
         if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             WebView.setWebContentsDebuggingEnabled(true)
@@ -299,13 +314,31 @@ private fun createWebView(
     }
 
 /**
- * Client WebView de l'aperçu : après chaque chargement, corrige l'alignement des
- * pages paged.js (voir [MOBILE_PAGED_FIX_JS]) et restaure la position de scroll
- * mémorisée une fois le document finalisé (`window.isReady()`).
+ * Client WebView de l'aperçu : confina les lectures au bac à sable, bloque la
+ * navigation vers d'autres origines, corrige l'alignement des pages paged.js
+ * (voir [MOBILE_PAGED_FIX_JS]) et restaure la position de scroll mémorisée une
+ * fois le document finalisé (`window.isReady()`).
  */
 private class PreviewWebViewClient(
     private val scrollMemory: PreviewScrollMemory,
+    private val sandboxRoots: () -> List<File>,
 ) : WebViewClient() {
+    override fun shouldInterceptRequest(
+        view: WebView?,
+        request: WebResourceRequest?,
+    ): WebResourceResponse? {
+        val url = request?.url?.toString() ?: return null
+        return if (WebViewSandbox.isAllowed(url, sandboxRoots())) null else WebViewSandbox.blocked()
+    }
+
+    override fun shouldOverrideUrlLoading(
+        view: WebView?,
+        request: WebResourceRequest?,
+    ): Boolean {
+        val url = request?.url?.toString() ?: return true
+        return !WebViewSandbox.isAllowed(url, sandboxRoots())
+    }
+
     override fun onPageFinished(
         view: WebView?,
         url: String?,
