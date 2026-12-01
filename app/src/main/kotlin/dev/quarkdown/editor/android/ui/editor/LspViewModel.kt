@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.eclipse.lsp4j.CompletionItem
 import org.eclipse.lsp4j.Diagnostic
@@ -118,6 +120,13 @@ class LspViewModel(
 
     @Volatile
     private var lastPushedText: String? = null
+
+    /**
+     * Sérialise [push] : plusieurs coroutines IO (debounce, hover, définition…)
+     * poussent le texte ; sans verrou, un texte plus ancien pouvait écraser un
+     * plus récent et figer les diagnostics.
+     */
+    private val pushMutex = Mutex()
 
     @Volatile
     private var latestValue: TextFieldValue? = null
@@ -251,7 +260,7 @@ class LspViewModel(
         _documentUri.value = target
 
         // L'ancien texte/diagnostics ne correspondent plus au nouveau fichier.
-        lastPushedText = null
+        pushMutex.withLock { lastPushedText = null }
         latestValue = null
         _diagnostics.value = emptyList()
         _completions.value = null
@@ -517,17 +526,18 @@ class LspViewModel(
     private suspend fun push(
         svc: QdLanguageService,
         text: String,
-    ): Boolean {
-        if (lastPushedText == text) return true
-        return runCatching {
-            svc.didChange(text) // 1er appel → didOpen côté serveur
-            lastPushedText = text
-            true
-        }.getOrElse {
-            Logger.w(TAG, "didChange LSP échoué", it)
-            false
+    ): Boolean =
+        pushMutex.withLock {
+            if (lastPushedText == text) return@withLock true
+            runCatching {
+                svc.didChange(text) // 1er appel → didOpen côté serveur
+                lastPushedText = text
+                true
+            }.getOrElse {
+                Logger.w(TAG, "didChange LSP échoué", it)
+                false
+            }
         }
-    }
 
     private suspend fun requestCompletion(
         svc: QdLanguageService,
