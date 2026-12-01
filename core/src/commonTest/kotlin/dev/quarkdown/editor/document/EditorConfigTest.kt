@@ -153,4 +153,13 @@ class EditorConfigTest : QuarkdownTest() {
 
         assertEquals("a\nb\n", "a \nb  ".applyEditorConfig(prefs))
     }
+
+    @Test
+    fun `applyEditorConfig - préserve les fins de ligne CRLF`() {
+        val prefs = EditorConfigPrefs(trimTrailing = true, finalNewline = true)
+
+        assertEquals("a\r\nb\r\n", "a  \r\nb  \r\n".applyEditorConfig(prefs))
+        // Ligne finale ajoutée avec le même séparateur que le document.
+        assertEquals("a\r\nb\r\n", "a\r\nb".applyEditorConfig(prefs))
+    }
 }

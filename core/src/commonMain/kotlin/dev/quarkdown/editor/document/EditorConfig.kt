@@ -27,11 +27,14 @@ data class EditorConfigPrefs(
  */
 fun String.applyEditorConfig(prefs: EditorConfigPrefs): String {
     var result = this
+    // Préserve les fins de ligne CRLF du document : `lineSequence()` normalise
+    // sinon tout en LF dès que le trim est actif.
+    val newline = if (contains("\r\n")) "\r\n" else "\n"
     if (prefs.trimTrailing) {
-        result = result.lineSequence().joinToString("\n") { it.trimEnd() }
+        result = result.lineSequence().joinToString(newline) { it.trimEnd() }
     }
     if (prefs.finalNewline && result.isNotEmpty() && !result.endsWith("\n")) {
-        result += "\n"
+        result += newline
     }
     return result
 }

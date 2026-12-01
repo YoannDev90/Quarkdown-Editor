@@ -65,6 +65,7 @@ import dev.quarkdown.editor.android.ui.theme.LocalEditorFontSize
 import dev.quarkdown.editor.android.ui.theme.LocalEditorMinimap
 import dev.quarkdown.editor.android.ui.theme.LocalEditorWordWrap
 import dev.quarkdown.editor.diff.diffLines
+import dev.quarkdown.editor.document.applyEditorConfig
 import dev.quarkdown.editor.editor.SearchController
 import dev.quarkdown.editor.editor.UndoRedoManager
 import dev.quarkdown.editor.editor.applyAutoClose
@@ -116,44 +117,27 @@ fun EditorScreen(
         lspViewModel.onValueChanged(newValue)
     }
 
-    // Changement de document (SAF) : réinitialise l'historique pour qu'un
-    // Ctrl+Z n'expose pas le contenu du document précédent.
-    // Signal de repli de `loadGeneration` (plan 8 §4) : l'URI ne bouge pas sur
-    // `newTab()` null→null. Le reset est différé (flag) car `value` n'est
-    // mis à jour qu'après l'URI dans `openFromUri` — le LaunchedEffect(value)
-    // consommera le flag au bon moment.
-    val currentUri by viewModel.currentUri.collectAsStateWithLifecycle()
-    var lastUri by remember { mutableStateOf(currentUri) }
-    var pendingDocumentReset by remember { mutableStateOf(false) }
-    LaunchedEffect(currentUri) {
-        if (currentUri != lastUri) {
-            lastUri = currentUri
-            pendingDocumentReset = true
-        }
-    }
-
-    // §4 plan 8 : le signal officiel est `loadGeneration` (contrat agent 6) —
-    // il couvre aussi `newTab()` (null→null), que `currentUri` ne retrigger pas.
-    // Même mécanique de drapeau différé ; le premier relevu, identique, ne
-    // déclenche aucun reset.
+    // Changement de document : réinitialise l'historique pour qu'un Ctrl+Z
+    // n'expose pas le contenu du document précédent.
+    //
+    // Le signal officiel est `loadGeneration` (contrat agent 6) : il couvre le
+    // SAF et `newTab()` null→null. On lit la valeur brute du StateFlow, car
+    // `activateTab` met `_value` à jour *avant* `_loadGeneration`. S'appuyer sur
+    // `LaunchedEffect(value)` ratait le reset quand le nouvel onglet avait le
+    // même (texte, sélection) : un StateFlow ne réémet pas une valeur égale, et
+    // un Undo avant la première frappe réinjectait l'autre document.
     var lastGeneration by remember { mutableIntStateOf(loadGeneration) }
     LaunchedEffect(loadGeneration) {
         if (loadGeneration != lastGeneration) {
             lastGeneration = loadGeneration
-            pendingDocumentReset = true
+            undoRedo.reset(viewModel.value.value)
         }
     }
 
     // Synchronise l'historique avec les changements programmés du ViewModel
-    // (chargement initial, SAF de l'agent 1, …) — no-op si déjà connu.
-    // Un changement de document consomme le flag de reset à la place.
+    // (chargement initial, SAF, …) — no-op si déjà connu.
     LaunchedEffect(value) {
-        if (pendingDocumentReset) {
-            pendingDocumentReset = false
-            undoRedo.reset(value)
-        } else {
-            undoRedo.recordState(value)
-        }
+        undoRedo.recordState(value)
     }
 
     val colors = MaterialTheme.colorScheme
@@ -325,12 +309,16 @@ fun EditorScreen(
     // le buffer ne bouge pas pendant. `null` = sans sauvegarde (bouton grisé)
     // ou document trop grand (message dans le panneau).
     val diffLinesResult =
-        remember(diffOpen, savedText, value.text) {
+        remember(diffOpen, savedText, value.text, editorConfig) {
             val saved = savedText
             if (!diffOpen || saved == null) {
                 null
             } else {
-                diffLines(saved.split('\n'), value.text.split('\n'))
+                // Compare ce qui serait écrit : le buffer passe par la même
+                // normalisation editorconfig (trim/ligne finale) que la sauvegarde,
+                // sinon des espaces de fin non enregistrés apparaissent en écart.
+                val buffer = value.text.applyEditorConfig(editorConfig)
+                diffLines(saved.split('\n'), buffer.split('\n'))
             }
         }
 
