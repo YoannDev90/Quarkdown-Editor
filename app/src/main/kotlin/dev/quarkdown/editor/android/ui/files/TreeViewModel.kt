@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.quarkdown.editor.android.R
+import dev.quarkdown.editor.files.FileNames
 import dev.quarkdown.editor.files.TreeCrumb
 import dev.quarkdown.editor.files.TreeEntry
 import dev.quarkdown.editor.files.TreeState
@@ -41,6 +43,15 @@ class TreeViewModel(
 
     private val _state = MutableStateFlow<TreeState?>(null)
     val state: StateFlow<TreeState?> = _state.asStateFlow()
+
+    /** Message transitoire (nom refusé, opération échouée) à afficher puis consommer. */
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    /** Efface [message] après affichage. */
+    fun consumeMessage() {
+        _message.value = null
+    }
 
     /** Handles des répertoires ouverts : [0] = racine, dernier = courant. */
     private val directoryStack = ArrayDeque<Dir>()
@@ -101,6 +112,73 @@ class TreeViewModel(
         list(directoryStack.last(), next.currentUri)
     }
 
+    /** Crée un fichier texte nommé [name] dans le répertoire courant. */
+    fun createFile(name: String) {
+        create(name, directory = false)
+    }
+
+    /** Crée un sous-répertoire nommé [name] dans le répertoire courant. */
+    fun createDirectory(name: String) {
+        create(name, directory = true)
+    }
+
+    private fun create(
+        name: String,
+        directory: Boolean,
+    ) {
+        val normalized = requireValidName(name) ?: return
+        val parent = directoryStack.lastOrNull() ?: return
+        val forUri = _state.value?.currentUri ?: return
+        viewModelScope.launch {
+            val created =
+                withContext(Dispatchers.IO) {
+                    if (directory) {
+                        parent.createDirectory(normalized)
+                    } else {
+                        parent.createFile(normalized)
+                    }
+                }
+            if (!created) _message.value = app.getString(R.string.tree_operation_failed)
+            list(parent, forUri)
+        }
+    }
+
+    /** Renomme [entry] en [newName] ; reliste le répertoire courant en cas de succès. */
+    fun rename(
+        entry: TreeEntry,
+        newName: String,
+    ) {
+        val normalized = requireValidName(newName) ?: return
+        val parent = directoryStack.lastOrNull() ?: return
+        val forUri = _state.value?.currentUri ?: return
+        viewModelScope.launch {
+            val renamed = withContext(Dispatchers.IO) { parent.rename(entry, normalized) }
+            if (!renamed) _message.value = app.getString(R.string.tree_operation_failed)
+            list(parent, forUri)
+        }
+    }
+
+    /** Supprime [entry] (fichier ou dossier vide) puis reliste le répertoire courant. */
+    fun delete(entry: TreeEntry) {
+        val parent = directoryStack.lastOrNull() ?: return
+        val forUri = _state.value?.currentUri ?: return
+        viewModelScope.launch {
+            val deleted = withContext(Dispatchers.IO) { parent.delete(entry) }
+            if (!deleted) _message.value = app.getString(R.string.tree_operation_failed)
+            list(parent, forUri)
+        }
+    }
+
+    /** @return le nom normalisé, ou null (avec message) s'il est invalide. */
+    private fun requireValidName(name: String): String? {
+        val normalized = FileNames.normalize(name)
+        if (!FileNames.isValid(normalized)) {
+            _message.value = app.getString(R.string.tree_invalid_name)
+            return null
+        }
+        return normalized
+    }
+
     /** Liste [directory] ; le résultat n'est appliqué que si on y est toujours. */
     private fun list(
         directory: Dir,
@@ -139,6 +217,21 @@ private sealed interface Dir {
 
     /** Handle du sous-répertoire [entry] ; null si inconnu ou fichier. */
     fun dirChild(entry: TreeEntry): Dir?
+
+    /** Crée un fichier texte ; faux si le fournisseur refuse. */
+    fun createFile(name: String): Boolean
+
+    /** Crée un sous-répertoire ; faux si le fournisseur refuse. */
+    fun createDirectory(name: String): Boolean
+
+    /** Renomme [entry] ; faux si le fournisseur refuse. */
+    fun rename(
+        entry: TreeEntry,
+        newName: String,
+    ): Boolean
+
+    /** Supprime [entry] ; faux si le fournisseur refuse. */
+    fun delete(entry: TreeEntry): Boolean
 }
 
 /** Arbre SAF : handles `DocumentFile` du dernier listing, indexés par URI. */
@@ -165,6 +258,24 @@ private class SafDir(
     }
 
     override fun dirChild(entry: TreeEntry): Dir? = childrenByUri[entry.uri]?.takeIf { it.isDirectory }?.let(::SafDir)
+
+    override fun createFile(name: String): Boolean = file.createFile(mimeFor(name), name) != null
+
+    override fun createDirectory(name: String): Boolean = file.createDirectory(name) != null
+
+    override fun rename(
+        entry: TreeEntry,
+        newName: String,
+    ): Boolean = childrenByUri[entry.uri]?.renameTo(newName) == true
+
+    override fun delete(entry: TreeEntry): Boolean = childrenByUri[entry.uri]?.delete() == true
+
+    /** MIME texte pour les extensions ouvertes par l'éditeur, binaire sinon. */
+    private fun mimeFor(name: String): String =
+        when (name.substringAfterLast('.', "").lowercase()) {
+            "qd", "md", "markdown", "txt", "csv", "bib" -> "text/plain"
+            else -> "application/octet-stream"
+        }
 }
 
 /**
@@ -187,12 +298,23 @@ private class FsDir(
         val entries = ArrayList<TreeEntry>()
         for (child in directory.listFiles().orEmpty()) {
             val childUri = Uri.fromFile(child).toString()
-            if (child.isDirectory) handles[childUri] = child
+            handles[childUri] = child
             entries += TreeEntry(childUri, child.name, child.isDirectory, null)
         }
         childrenByUri = handles
         return entries
     }
 
-    override fun dirChild(entry: TreeEntry): Dir? = childrenByUri[entry.uri]?.let(::FsDir)
+    override fun dirChild(entry: TreeEntry): Dir? = childrenByUri[entry.uri]?.takeIf { it.isDirectory }?.let(::FsDir)
+
+    override fun createFile(name: String): Boolean = runCatching { File(directory, name).createNewFile() }.getOrDefault(false)
+
+    override fun createDirectory(name: String): Boolean = File(directory, name).mkdir()
+
+    override fun rename(
+        entry: TreeEntry,
+        newName: String,
+    ): Boolean = childrenByUri[entry.uri]?.renameTo(File(directory, newName)) == true
+
+    override fun delete(entry: TreeEntry): Boolean = childrenByUri[entry.uri]?.delete() == true
 }

@@ -183,4 +183,16 @@
     <string name="compile_too_nested">Document too deeply nested: reduce function depth.</string>
     <string name="compile_unavailable">Unsupported function on Android: %1$s</string>
 
+    <!-- File tree -->
+    <string name="tree_create">Create</string>
+    <string name="tree_delete">Delete</string>
+    <string name="tree_delete_confirm">Delete \"%1$s\"?</string>
+    <string name="tree_invalid_name">Invalid name</string>
+    <string name="tree_name_hint">Name</string>
+    <string name="tree_new">New</string>
+    <string name="tree_new_file">New file</string>
+    <string name="tree_new_folder">New folder</string>
+    <string name="tree_operation_failed">Operation failed</string>
+    <string name="tree_rename">Rename</string>
+
 </resources>

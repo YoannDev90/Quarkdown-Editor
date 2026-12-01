@@ -183,4 +183,16 @@
     <string name="compile_too_nested">Document trop imbriqué : réduisez la profondeur des fonctions.</string>
     <string name="compile_unavailable">Fonction indisponible sur Android : %1$s</string>
 
+    <!-- Arborescence -->
+    <string name="tree_create">Créer</string>
+    <string name="tree_delete">Supprimer</string>
+    <string name="tree_delete_confirm">Supprimer « %1$s » ?</string>
+    <string name="tree_invalid_name">Nom invalide</string>
+    <string name="tree_name_hint">Nom</string>
+    <string name="tree_new">Nouveau</string>
+    <string name="tree_new_file">Nouveau fichier</string>
+    <string name="tree_new_folder">Nouveau dossier</string>
+    <string name="tree_operation_failed">Opération impossible</string>
+    <string name="tree_rename">Renommer</string>
+
 </resources>
