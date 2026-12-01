@@ -415,6 +415,10 @@ fun QuarkdownApp() {
                     showTree = false
                     editorViewModel.openFromUri(uriString.toUri())
                 },
+                onOpenFileAt = { uriString, line ->
+                    showTree = false
+                    editorViewModel.openFromUri(uriString.toUri(), line)
+                },
                 onDismiss = { showTree = false },
                 modifier =
                     Modifier

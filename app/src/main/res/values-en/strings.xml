@@ -205,4 +205,13 @@
     <string name="fold_collapse">Fold section</string>
     <string name="fold_expand">Unfold section</string>
 
+    <string name="tree_search">Search the tree</string>
+    <string name="tree_search_placeholder">Search…</string>
+    <string name="tree_search_case">Aa</string>
+    <string name="tree_search_hint">Type text to find across files.</string>
+    <string name="tree_search_running">Searching…</string>
+    <string name="tree_search_empty">No results.</string>
+    <string name="tree_search_summary">%1$d result(s) in %2$d file(s)</string>
+    <string name="tree_search_truncated">Partial search: file or result limit reached.</string>
+    <string name="lsp_format_failed">On-type formatting unavailable</string>
 </resources>

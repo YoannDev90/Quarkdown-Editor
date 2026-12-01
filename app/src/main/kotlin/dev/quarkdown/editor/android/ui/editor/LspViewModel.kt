@@ -36,6 +36,7 @@ import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DocumentSymbol
 import org.eclipse.lsp4j.Location
 import org.eclipse.lsp4j.Position
+import org.eclipse.lsp4j.TextEdit
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -54,6 +55,16 @@ private const val START_MAX_ATTEMPTS = 4
 
 /** Délai de base du backoff de démarrage, multiplié par la tentative. */
 private const val START_RETRY_BASE_MS = 2_000L
+
+/**
+ * Édits de formatage à la frappe, calculés pour [baseText] (garde de
+ * fraîcheur : si le texte a changé depuis, l'éditeur les ignore).
+ */
+data class PendingFormatting(
+    val baseText: String,
+    val cursor: Int,
+    val edits: List<TextEdit>,
+)
 
 /** Liste de complétion à afficher, ancrée à l'offset curseur de la requête. */
 data class CompletionPopup(
@@ -162,6 +173,11 @@ class LspViewModel(
      */
     private val _navigation = MutableStateFlow<TextFieldValue?>(null)
     val navigation: StateFlow<TextFieldValue?> = _navigation.asStateFlow()
+
+    private val _formatting = MutableStateFlow<PendingFormatting?>(null)
+
+    /** Édits de `textDocument/onTypeFormatting` à appliquer par l'éditeur. */
+    val formatting: StateFlow<PendingFormatting?> = _formatting.asStateFlow()
 
     /** Plusieurs définitions trouvées : choix à afficher, null sinon. */
     private val _definitionChoices = MutableStateFlow<List<DefinitionChoice>?>(null)
@@ -293,6 +309,34 @@ class LspViewModel(
     fun onValueChanged(value: TextFieldValue) {
         latestValue = value
         edits.tryEmit(value)
+    }
+
+    /**
+     * Demande les édits de formatage à la frappe (Entrée) pour [value].
+     *
+     * Le texte est poussé immédiatement (`didChange`) pour que le serveur
+     * calcule sur la version exacte ; les édits sont exposés via [formatting]
+     * puis appliqués par l'éditeur.
+     */
+    fun requestOnTypeFormatting(value: TextFieldValue) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val svc = service ?: return@launch
+            if (!push(svc, value.text)) return@launch
+            val position = QdLanguageService.positionAt(value.text, value.selection.end)
+            val edits =
+                runCatching {
+                    svc.onTypeFormatting(position.line, position.character).get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }.getOrElse {
+                    if (it !is CancellationException) Logger.d(TAG, application.getString(R.string.lsp_format_failed), it)
+                    emptyList()
+                }
+            if (edits.isNotEmpty()) _formatting.value = PendingFormatting(value.text, value.selection.end, edits)
+        }
+    }
+
+    /** Efface les édits de formatage une fois appliqués ou périmés. */
+    fun consumeFormatting() {
+        _formatting.value = null
     }
 
     /** Long-press sur l'éditeur : `textDocument/hover` à la position du curseur. */

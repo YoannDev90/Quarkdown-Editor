@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -50,6 +51,7 @@ import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.files.FileNames
 import dev.quarkdown.editor.files.TreeCrumb
 import dev.quarkdown.editor.files.TreeEntry
+import kotlinx.coroutines.delay
 
 /**
  * Overlay plein écran de navigation dans un arbre SAF.
@@ -62,7 +64,11 @@ import dev.quarkdown.editor.files.TreeEntry
  * [TreeViewModel] (fournisseur SAF ou workspace interne) ; les messages
  * d'échec sont affichés dans une snackbar.
  *
+ * La recherche multi-fichiers parcourt la racine complète (voir
+ * [TreeViewModel.search]) et ouvre un résultat à la ligne trouvée.
+ *
  * @param rootUri arbre choisi (« Dossier… » ou « Parcourir… » mémorisé)
+ * @param onOpenFileAt ouvre [String] à la ligne demandée (défaut : sans saut)
  */
 @Composable
 fun TreeOverlay(
@@ -70,10 +76,12 @@ fun TreeOverlay(
     onOpenFile: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenFileAt: (String, Int) -> Unit = { uri, _ -> onOpenFile(uri) },
     viewModel: TreeViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val searchState by viewModel.search.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(rootUri) { viewModel.openRoot(rootUri) }
@@ -93,8 +101,25 @@ fun TreeOverlay(
     var creating by remember { mutableStateOf<CreateKind?>(null) }
     var renaming by remember { mutableStateOf<TreeEntry?>(null) }
     var deleting by remember { mutableStateOf<TreeEntry?>(null) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var caseSensitive by remember { mutableStateOf(false) }
+
+    fun closeSearch() {
+        searchOpen = false
+        query = ""
+        viewModel.clearSearch()
+    }
 
     BackHandler(enabled = (state?.crumbs?.size ?: 1) > 1) { viewModel.up() }
+    // Compose après le handler de remontée : la recherche ferme en premier.
+    BackHandler(enabled = searchOpen) { closeSearch() }
+
+    LaunchedEffect(searchOpen, query, caseSensitive) {
+        if (!searchOpen) return@LaunchedEffect
+        delay(250)
+        viewModel.search(query, caseSensitive)
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -115,6 +140,26 @@ fun TreeOverlay(
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                if (searchOpen) {
+                                    closeSearch()
+                                } else {
+                                    searchOpen = true
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = stringResource(R.string.tree_search),
+                                tint =
+                                    if (searchOpen) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                            )
+                        }
                         NewEntryMenu(
                             onNewFile = { creating = CreateKind.FILE },
                             onNewFolder = { creating = CreateKind.DIRECTORY },
@@ -123,50 +168,64 @@ fun TreeOverlay(
                     }
                 }
 
-                BreadcrumbBar(
-                    crumbs = state?.crumbs.orEmpty(),
-                    onCrumb = { viewModel.goToCrumb(it) },
-                )
+                if (searchOpen) {
+                    TreeSearchPanel(
+                        query = query,
+                        onQueryChange = { query = it },
+                        caseSensitive = caseSensitive,
+                        onToggleCase = { caseSensitive = !caseSensitive },
+                        state = searchState,
+                        onOpenHit = { hit ->
+                            closeSearch()
+                            onOpenFileAt(hit.uri, hit.line)
+                        },
+                    )
+                } else {
+                    BreadcrumbBar(
+                        crumbs = state?.crumbs.orEmpty(),
+                        onCrumb = { viewModel.goToCrumb(it) },
+                    )
 
-                val current = state
-                when {
-                    current == null || current.loading ->
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                    val current = state
+                    when {
+                        current == null || current.loading ->
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
 
-                    current.entries.isEmpty() ->
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.tree_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                    else ->
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            items(current.entries, key = { it.uri }) { entry ->
-                                TreeEntryRow(
-                                    entry = entry,
-                                    onClick = {
-                                        if (entry.isDirectory) {
-                                            viewModel.enter(entry)
-                                        } else {
-                                            onOpenFile(entry.uri)
-                                        }
-                                    },
-                                    onRename = { renaming = entry },
-                                    onDelete = { deleting = entry },
+                        current.entries.isEmpty() ->
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.tree_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                        }
+
+                        else ->
+                            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                items(current.entries, key = { it.uri }) { entry ->
+                                    TreeEntryRow(
+                                        entry = entry,
+                                        onClick = {
+                                            if (entry.isDirectory) {
+                                                viewModel.enter(entry)
+                                            } else {
+                                                onOpenFile(entry.uri)
+                                            }
+                                        },
+                                        onRename = { renaming = entry },
+                                        onDelete = { deleting = entry },
+                                    )
+                                }
+                            }
+                    }
                 }
             }
             SnackbarHost(
@@ -385,6 +444,114 @@ private fun TreeEntryRow(
                     imageVector = Icons.Default.Delete,
                     contentDescription = stringResource(R.string.tree_delete),
                 )
+            }
+        }
+    }
+}
+
+/** Champ de recherche + résultats (remplace l'arbre pendant la recherche). */
+@Composable
+private fun TreeSearchPanel(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    caseSensitive: Boolean,
+    onToggleCase: () -> Unit,
+    state: TreeSearchState,
+    onOpenHit: (TreeSearchHit) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.tree_search_placeholder)) },
+            trailingIcon = {
+                TextButton(onClick = onToggleCase) {
+                    Text(
+                        text = stringResource(R.string.tree_search_case),
+                        color =
+                            if (caseSensitive) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                }
+            },
+        )
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.running) {
+                CircularProgressIndicator(modifier = Modifier.width(16.dp))
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text =
+                    when {
+                        state.running -> stringResource(R.string.tree_search_running)
+                        query.isBlank() -> stringResource(R.string.tree_search_hint)
+                        state.hits.isEmpty() -> stringResource(R.string.tree_search_empty)
+                        else ->
+                            stringResource(
+                                R.string.tree_search_summary,
+                                state.hits.size,
+                                state.scannedFiles,
+                            )
+                    },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (state.truncated && !state.running) {
+            Text(
+                text = stringResource(R.string.tree_search_truncated),
+                modifier = Modifier.padding(horizontal = 20.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(state.hits, key = { "${it.uri}:${it.line}:${it.column}" }) { hit ->
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenHit(hit) }
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = hit.path,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = ":${hit.line}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = hit.snippet,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

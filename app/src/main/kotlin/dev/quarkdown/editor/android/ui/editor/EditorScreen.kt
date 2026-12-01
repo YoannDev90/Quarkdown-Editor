@@ -56,6 +56,7 @@ import dev.quarkdown.editor.android.R
 import dev.quarkdown.editor.android.highlight.BracketMatchTransformation
 import dev.quarkdown.editor.android.highlight.QuarkdownHighlighter
 import dev.quarkdown.editor.android.highlight.QuarkdownVisualTransformation
+import dev.quarkdown.editor.android.lsp.applyFormattingEdits
 import dev.quarkdown.editor.android.ui.editor.core.EditorMinimap
 import dev.quarkdown.editor.android.ui.editor.core.EditorToolbar
 import dev.quarkdown.editor.android.ui.editor.core.FoldingTransformation
@@ -84,6 +85,7 @@ import dev.quarkdown.editor.editor.editorShortcuts
 import dev.quarkdown.editor.editor.editorTabShortcut
 import dev.quarkdown.editor.editor.lineCount
 import dev.quarkdown.editor.editor.lineStartOffset
+import dev.quarkdown.editor.editor.singleInsertion
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -129,6 +131,10 @@ fun EditorScreen(
         undoRedo.recordState(newValue)
         viewModel.onValueChange(newValue)
         lspViewModel.onValueChanged(newValue)
+        // Entrée : demande les édits d'indentation/espaces au serveur.
+        if (singleInsertion(value.text, newValue.text)?.character == '\n') {
+            lspViewModel.requestOnTypeFormatting(newValue)
+        }
     }
 
     // Changement de document : réinitialise l'historique pour qu'un Ctrl+Z
@@ -368,6 +374,30 @@ fun EditorScreen(
             marginPx = margin,
         )
         pendingJumpOffset = null
+    }
+
+    // Édits de formatage à la frappe : appliqués seulement si le texte n'a pas
+    // bougé depuis la requête (sinon ils visent une version périmée).
+    val pendingFormatting by lspViewModel.formatting.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingFormatting) {
+        val pending = pendingFormatting ?: return@LaunchedEffect
+        lspViewModel.consumeFormatting()
+        if (pending.baseText != value.text) return@LaunchedEffect
+        applyFormattingEdits(pending.baseText, pending.cursor, pending.edits)?.let { formatted ->
+            commit(TextFieldValue(formatted.text, TextRange(formatted.cursor)))
+        }
+    }
+
+    // Saut demandé de l'extérieur (résultat de recherche multi-fichiers).
+    val pendingJumpLine by viewModel.pendingJumpLine.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingJumpLine, value.text) {
+        val line = pendingJumpLine ?: return@LaunchedEffect
+        if (value.text.isEmpty()) return@LaunchedEffect
+        viewModel.consumePendingJumpLine()
+        lineStartOffset(value.text, line)?.let { offset ->
+            commit(TextFieldValue(value.text, TextRange(offset)))
+            pendingJumpOffset = offset
+        }
     }
 
     val lineNumbers =

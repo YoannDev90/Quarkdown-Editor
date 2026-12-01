@@ -182,6 +182,13 @@ class EditorViewModel(
     private val _value = MutableStateFlow(TextFieldValue(""))
     val value: StateFlow<TextFieldValue> = _value.asStateFlow()
 
+    /**
+     * Ligne (1-based) demandée par un appelant externe (résultat de recherche
+     * multi-fichiers) ; consommée par l'écran éditeur une fois le texte chargé.
+     */
+    private val _pendingJumpLine = MutableStateFlow<Int?>(null)
+    val pendingJumpLine: StateFlow<Int?> = _pendingJumpLine.asStateFlow()
+
     /** Texte seul, dérivé de [value] (sauvegarde / usages hors curseur). */
     val text: StateFlow<String> =
         _value
@@ -504,10 +511,14 @@ class EditorViewModel(
      * Le buffer courant n'est jamais écrasé, il n'y a donc plus de dialogue
      * « Modifications non enregistrées » à cet endroit.
      */
-    fun openFromUri(uri: Uri) {
+    fun openFromUri(
+        uri: Uri,
+        jumpToLine: Int? = null,
+    ) {
         val uriString = uri.toString()
         registry.values.firstOrNull { it.uri == uriString }?.let {
             switchTab(it.id)
+            _pendingJumpLine.value = jumpToLine
             return
         }
         // Le fallback démo édite déjà filesDir/documents/document.qd : ouvrir
@@ -516,6 +527,7 @@ class EditorViewModel(
         if (uri.scheme == "file" && uri.path == documentFile.path) {
             registry.values.firstOrNull { it.ownsFallback }?.let {
                 switchTab(it.id)
+                _pendingJumpLine.value = jumpToLine
                 return
             }
         }
@@ -562,7 +574,13 @@ class EditorViewModel(
             registry[tab.id] = tab
             publishTabs()
             activateTab(tab.id)
+            _pendingJumpLine.value = jumpToLine
         }
+    }
+
+    /** Efface la ligne demandée par [openFromUri]. */
+    fun consumePendingJumpLine() {
+        _pendingJumpLine.value = null
     }
 
     /**

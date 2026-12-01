@@ -205,4 +205,13 @@
     <string name="fold_collapse">Replier la section</string>
     <string name="fold_expand">Déplier la section</string>
 
+    <string name="tree_search">Rechercher dans l\'arbre</string>
+    <string name="tree_search_placeholder">Rechercher…</string>
+    <string name="tree_search_case">Aa</string>
+    <string name="tree_search_hint">Saisissez un texte à retrouver dans les fichiers.</string>
+    <string name="tree_search_running">Recherche en cours…</string>
+    <string name="tree_search_empty">Aucun résultat.</string>
+    <string name="tree_search_summary">%1$d résultat(s) dans %2$d fichier(s)</string>
+    <string name="tree_search_truncated">Recherche partielle : limite de fichiers ou de résultats atteinte.</string>
+    <string name="lsp_format_failed">Formatage à la frappe indisponible</string>
 </resources>

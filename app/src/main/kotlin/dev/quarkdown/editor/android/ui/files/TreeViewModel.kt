@@ -1,6 +1,7 @@
 package dev.quarkdown.editor.android.ui.files
 
 import android.app.Application
+import android.content.ContentResolver
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
@@ -10,13 +11,43 @@ import dev.quarkdown.editor.files.FileNames
 import dev.quarkdown.editor.files.TreeCrumb
 import dev.quarkdown.editor.files.TreeEntry
 import dev.quarkdown.editor.files.TreeState
+import dev.quarkdown.editor.files.isTextualFile
+import dev.quarkdown.editor.search.FileSearch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.coroutines.coroutineContext
+
+/** Résultat de recherche affichable : occurrence + cible d'ouverture. */
+data class TreeSearchHit(
+    val uri: String,
+    val path: String,
+    val line: Int,
+    val column: Int,
+    val snippet: String,
+)
+
+/**
+ * État de la recherche multi-fichiers dans l'arbre courant.
+ *
+ * @property query requête effective (vide = recherche fermée)
+ * @property running vrai pendant le parcours des fichiers
+ * @property truncated vrai si une limite (fichiers, profondeur, résultats) a coupé la recherche
+ */
+data class TreeSearchState(
+    val query: String = "",
+    val caseSensitive: Boolean = false,
+    val running: Boolean = false,
+    val hits: List<TreeSearchHit> = emptyList(),
+    val scannedFiles: Int = 0,
+    val truncated: Boolean = false,
+)
 
 /**
  * Listing et navigation dans un arbre de fichiers.
@@ -55,6 +86,12 @@ class TreeViewModel(
 
     /** Handles des répertoires ouverts : [0] = racine, dernier = courant. */
     private val directoryStack = ArrayDeque<Dir>()
+
+    private val _search = MutableStateFlow(TreeSearchState())
+    val search: StateFlow<TreeSearchState> = _search.asStateFlow()
+
+    /** Parcours en cours : une nouvelle requête annule le précédent. */
+    private var searchJob: Job? = null
 
     /** Ouvre la racine [rootUri] de l'arbre et liste son contenu. */
     fun openRoot(rootUri: String) {
@@ -191,12 +228,100 @@ class TreeViewModel(
         }
     }
 
+    /**
+     * Cherche [query] dans tous les fichiers texte de l'arbre courant (racine
+     * complète, pas seulement le dossier affiché), hors fichiers cachés.
+     *
+     * Le parcours est borné ([MAX_SEARCH_FILES] fichiers, [MAX_SEARCH_DEPTH]
+     * niveaux, [MAX_SEARCH_HITS] occurrences) et annulable : une requête vide
+     * ferme la recherche.
+     */
+    fun search(
+        query: String,
+        caseSensitive: Boolean = false,
+    ) {
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _search.value = TreeSearchState()
+            return
+        }
+        val root = directoryStack.firstOrNull()
+        if (root == null) {
+            _search.value = TreeSearchState(query = query, caseSensitive = caseSensitive)
+            return
+        }
+        _search.value =
+            TreeSearchState(query = query, caseSensitive = caseSensitive, running = true)
+        searchJob =
+            viewModelScope.launch {
+                val result =
+                    withContext(Dispatchers.IO) {
+                        val hits = ArrayList<TreeSearchHit>()
+                        var scanned = 0
+                        var truncated = false
+
+                        suspend fun walk(
+                            directory: Dir,
+                            prefix: String,
+                            depth: Int,
+                        ) {
+                            if (depth > MAX_SEARCH_DEPTH || hits.size >= MAX_SEARCH_HITS) {
+                                truncated = true
+                                return
+                            }
+                            for (entry in directory.list()) {
+                                if (hits.size >= MAX_SEARCH_HITS) {
+                                    truncated = true
+                                    return
+                                }
+                                if (entry.name.startsWith(".")) continue
+                                val path = if (prefix.isEmpty()) entry.name else "$prefix/${entry.name}"
+                                if (entry.isDirectory) {
+                                    val child = directory.dirChild(entry) ?: continue
+                                    walk(child, path, depth + 1)
+                                    continue
+                                }
+                                if (!entry.isTextualFile()) continue
+                                if (scanned >= MAX_SEARCH_FILES) {
+                                    truncated = true
+                                    return
+                                }
+                                scanned++
+                                coroutineContext.ensureActive()
+                                val text = directory.readText(entry) ?: continue
+                                for (hit in FileSearch.find(query, path, text, caseSensitive, MAX_SEARCH_HITS - hits.size)) {
+                                    hits += TreeSearchHit(entry.uri, hit.path, hit.line, hit.column, hit.snippet)
+                                }
+                            }
+                        }
+
+                        walk(root, "", 0)
+                        Triple(hits.toList(), scanned, truncated)
+                    }
+                _search.value =
+                    TreeSearchState(
+                        query = query,
+                        caseSensitive = caseSensitive,
+                        running = false,
+                        hits = result.first,
+                        scannedFiles = result.second,
+                        truncated = result.third,
+                    )
+            }
+    }
+
+    /** Ferme la recherche et annule le parcours en cours. */
+    fun clearSearch() {
+        searchJob?.cancel()
+        _search.value = TreeSearchState()
+    }
+
     /** Racine de l'arbre : `file://` = disque interne, sinon arbre SAF. */
     private fun rootDir(rootUri: String): Dir? {
         val uri = Uri.parse(rootUri)
         return when (uri.scheme) {
             "file" -> uri.path?.let { File(it).takeIf(File::isDirectory)?.let(::FsDir) }
-            else -> DocumentFile.fromTreeUri(app, uri)?.let(::SafDir)
+            else -> DocumentFile.fromTreeUri(app, uri)?.let { SafDir(it, app.contentResolver) }
         }
     }
 }
@@ -232,11 +357,22 @@ private sealed interface Dir {
 
     /** Supprime [entry] ; faux si le fournisseur refuse. */
     fun delete(entry: TreeEntry): Boolean
+
+    /** Contenu texte de [entry] ; null si illisible ou trop volumineux. */
+    fun readText(entry: TreeEntry): String?
 }
+
+/** Taille au-delà de laquelle un fichier est ignoré par la recherche. */
+private const val MAX_SEARCH_FILE_CHARS = 200_000
+
+private const val MAX_SEARCH_FILES = 400
+private const val MAX_SEARCH_DEPTH = 10
+private const val MAX_SEARCH_HITS = 300
 
 /** Arbre SAF : handles `DocumentFile` du dernier listing, indexés par URI. */
 private class SafDir(
     private val file: DocumentFile,
+    private val resolver: ContentResolver,
 ) : Dir {
     override val uri: String get() = file.uri.toString()
 
@@ -257,7 +393,7 @@ private class SafDir(
         return entries
     }
 
-    override fun dirChild(entry: TreeEntry): Dir? = childrenByUri[entry.uri]?.takeIf { it.isDirectory }?.let(::SafDir)
+    override fun dirChild(entry: TreeEntry): Dir? = childrenByUri[entry.uri]?.takeIf { it.isDirectory }?.let { SafDir(it, resolver) }
 
     override fun createFile(name: String): Boolean = file.createFile(mimeFor(name), name) != null
 
@@ -269,6 +405,15 @@ private class SafDir(
     ): Boolean = childrenByUri[entry.uri]?.renameTo(newName) == true
 
     override fun delete(entry: TreeEntry): Boolean = childrenByUri[entry.uri]?.delete() == true
+
+    override fun readText(entry: TreeEntry): String? =
+        runCatching {
+            resolver.openInputStream(Uri.parse(entry.uri))?.use { stream ->
+                val bytes = stream.readNBytes(MAX_SEARCH_FILE_CHARS + 1)
+                if (bytes.size > MAX_SEARCH_FILE_CHARS) return null
+                bytes.toString(Charsets.UTF_8)
+            }
+        }.getOrNull()
 
     /** MIME texte pour les extensions ouvertes par l'éditeur, binaire sinon. */
     private fun mimeFor(name: String): String =
@@ -317,4 +462,11 @@ private class FsDir(
     ): Boolean = childrenByUri[entry.uri]?.renameTo(File(directory, newName)) == true
 
     override fun delete(entry: TreeEntry): Boolean = childrenByUri[entry.uri]?.delete() == true
+
+    override fun readText(entry: TreeEntry): String? =
+        runCatching {
+            val handle = childrenByUri[entry.uri] ?: return null
+            if (handle.length() > MAX_SEARCH_FILE_CHARS) return null
+            handle.readText()
+        }.getOrNull()
 }

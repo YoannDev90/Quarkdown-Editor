@@ -17,8 +17,10 @@ import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DidChangeTextDocumentParams
 import org.eclipse.lsp4j.DidCloseTextDocumentParams
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
+import org.eclipse.lsp4j.DocumentOnTypeFormattingParams
 import org.eclipse.lsp4j.DocumentSymbol
 import org.eclipse.lsp4j.DocumentSymbolParams
+import org.eclipse.lsp4j.FormattingOptions
 import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.HoverParams
 import org.eclipse.lsp4j.InitializeParams
@@ -33,6 +35,7 @@ import org.eclipse.lsp4j.ShowMessageRequestParams
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.eclipse.lsp4j.TextDocumentItem
+import org.eclipse.lsp4j.TextEdit
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier
 import org.eclipse.lsp4j.jsonrpc.messages.Either
 import org.eclipse.lsp4j.services.LanguageClient
@@ -257,6 +260,29 @@ class QdLanguageService internal constructor(
                     } ?: emptyList()
             }
         }
+    }
+
+    /**
+     * `textDocument/onTypeFormatting` : le serveur Quarkdown fournit les
+     * édits d'indentation de continuation et de suppression de l'espace final
+     * après une frappe (déclencheur `\n`).
+     */
+    fun onTypeFormatting(
+        line: Int,
+        character: Int,
+        ch: String = "\n",
+    ): CompletableFuture<List<TextEdit>> {
+        val params =
+            DocumentOnTypeFormattingParams(
+                TextDocumentIdentifier(documentUri),
+                FormattingOptions(4, true),
+                Position(line, character),
+                ch,
+            )
+        val future =
+            runCatching { server.textDocumentService.onTypeFormatting(params) }.getOrNull()
+                ?: return CompletableFuture.completedFuture(emptyList())
+        return future.thenApply { edits -> edits?.filterNotNull() ?: emptyList() }
     }
 
     /**
