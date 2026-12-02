@@ -290,6 +290,21 @@ class EditorTabsTest : QuarkdownTest() {
         }
 
     @Test
+    fun `onValueChange - deplacer le curseur ne salit pas l onglet`() =
+        runTest(dispatcher) {
+            val viewModel = newViewModel()
+            val loaded = viewModel.value.value
+
+            // La navigation LSP (definition, symbole) ne change que la sélection :
+            // l'onglet doit rester propre et aucun brouillon ne doit être créé.
+            viewModel.onValueChange(loaded.copy(selection = TextRange(0)))
+
+            assertTrue(viewModel.isSaved.value)
+            assertTrue(viewModel.tabs.value.single().isSaved)
+            assertEquals(loaded.text, viewModel.value.value.text)
+        }
+
+    @Test
     fun `loadGeneration - incremente a chaque bascule et ouverture`() =
         runTest(dispatcher) {
             val file = File(application.cacheDir, "generation.qd")

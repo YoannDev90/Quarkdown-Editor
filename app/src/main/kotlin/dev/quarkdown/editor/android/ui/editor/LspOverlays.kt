@@ -384,23 +384,32 @@ private fun AnnotatedString.Builder.appendWithStyle(
  * offsets identiques) en coordonnées viewport via [fieldCoordinates] →
  * [rootCoordinates], puis cible `scroll + y - marginPx`.
  *
+ * Les trois paramètres sont des accesseurs, pas des valeurs : relus à chaque
+ * passe ils voient la mise en page courante (les anciennes coordonnées sont
+ * détachées après un remesure).
+ *
  * Deux passes : la première approximation est affinée après remesure.
  */
 suspend fun ScrollState.scrollToTextOffset(
-    layoutResult: TextLayoutResult?,
-    fieldCoordinates: LayoutCoordinates?,
-    rootCoordinates: LayoutCoordinates?,
+    layoutResult: () -> TextLayoutResult?,
+    fieldCoordinates: () -> LayoutCoordinates?,
+    rootCoordinates: () -> LayoutCoordinates?,
     cursorOffset: Int,
     marginPx: Float,
 ) {
     repeat(2) { pass ->
         if (pass > 0) withFrameNanos { } // laisse la frame se remesurer
-        val result = layoutResult ?: return@repeat
-        val field = fieldCoordinates ?: return@repeat
-        val root = rootCoordinates ?: return@repeat
+        val result = layoutResult() ?: return@repeat
+        // Les coordonnées capturées avant le déplacement sont détachées dès que
+        // le champ se remesure ; les relire et vérifier `isAttached` évite le
+        // `IllegalArgumentException` de `localPositionOf`.
+        val field = fieldCoordinates()?.takeIf { it.isAttached } ?: return@repeat
+        val root = rootCoordinates()?.takeIf { it.isAttached } ?: return@repeat
         val offset = cursorOffset.coerceIn(0, result.layoutInput.text.length)
         val cursorRect = runCatching { result.getCursorRect(offset) }.getOrNull() ?: return@repeat
-        val cursorInViewport = field.localPositionOf(root, Offset(cursorRect.left, cursorRect.top))
+        val cursorInViewport =
+            runCatching { field.localPositionOf(root, Offset(cursorRect.left, cursorRect.top)) }
+                .getOrNull() ?: return@repeat
         val target = (value + cursorInViewport.y - marginPx).coerceIn(0f, maxValue.toFloat())
         if (kotlin.math.abs(target - value) < 1f) return
         scrollTo(target.roundToInt())

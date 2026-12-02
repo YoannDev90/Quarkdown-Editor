@@ -2,8 +2,8 @@ package dev.quarkdown.editor.android.ui.editor.core
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +25,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.quarkdown.editor.android.R
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** Largeur de la colonne de minimap (plan 8 §1 : ~40-48dp). */
@@ -46,32 +49,42 @@ val MINIMAP_MIN_WIDTH = 360.dp
 /** Voir [MINIMAP_MIN_WIDTH]. */
 val MINIMAP_MIN_HEIGHT = 560.dp
 
-/** Hauteur d'un trait de ligne (~2px, plan 8 §1). */
+/** Hauteur maximale d'un trait de ligne (~2px, plan 8 §1). */
 private val TICK_HEIGHT = 2.dp
 
 /** Marge horizontale des traits dans la colonne. */
 private val TICK_INSET = 5.dp
 
-/** Nombre maximal d'échantillons dessinés (stride = max(1, total / 500)). */
+/** Nombre maximal de lignes échantillonnées. */
 private const val MAX_TICKS = 500
+
+/** Écart minimal (px) entre deux traits dessinés : évite la bouillie quand le document est long. */
+private const val MIN_TICK_GAP_PX = 2f
 
 /** Seuil identique à `QuarkdownHighlighter.MAX_LENGTH` : au-delà, texte nu. */
 private const val MAX_HIGHLIGHTED_LENGTH = 50_000
 
-/** Trait de ligne échantillonné : position verticale (repère champ) + couleur. */
+/** Largeur relative minimale d'un trait (une ligne courte reste visible). */
+private const val MIN_BAR_FRACTION = 0.06f
+
+/** Longueur de ligne (caractères) donnant la largeur maximale d'un trait. */
+private const val BAR_FULL_WIDTH_CHARS = 80f
+
+/** Trait de ligne échantillonné : position verticale (repère champ) + largeur + couleur. */
 private data class MinimapTick(
     val top: Float,
+    val widthFraction: Float,
     val color: Color,
 )
 
 /**
  * Minimap de l'éditeur : colonne à droite du champ, en **affichage seul**.
  *
- * - traits d'environ [TICK_HEIGHT] par ligne logique échantillonnée
- *   (stride `max(1, total / 500)`), colorés par famille syntaxique issue du
- *   highlighter existant — les styles sont lus dans `layoutResult.layoutInput`
- *   (le texte transformé déjà produit pour le champ : aucune coloration
- *   supplémentaire par frappe) ;
+ * - un trait horizontal par ligne non vide, largeur proportionnelle au contenu
+ *   de la ligne (comme une mini-carte de code) et coloré par famille syntaxique
+ *   issue du highlighter existant — les styles sont lus dans
+ *   `layoutResult.layoutInput` (le texte transformé déjà produit pour le champ :
+ *   aucune coloration supplémentaire par frappe) ;
  * - réticule translucide sur la fenêtre visible (position du scroll / hauteur
  *   du contenu) ;
  * - tap **ou** drag vertical → défilement du conteneur de l'éditeur vers la
@@ -106,6 +119,12 @@ fun EditorMinimap(
         remember(layoutResult, defaultTickColor) {
             minimapTicks(layoutResult, defaultTickColor)
         }
+    val lineHeightPx =
+        remember(layoutResult) {
+            layoutResult?.let { result ->
+                if (result.lineCount > 0) result.getLineBottom(0) - result.getLineTop(0) else 0f
+            } ?: 0f
+        }
     val scope = rememberCoroutineScope()
 
     Canvas(
@@ -116,21 +135,31 @@ fun EditorMinimap(
                 .semantics {
                     contentDescription = minimapDescription
                 }.pointerInput(layoutResult) {
-                    detectTapGestures { offset ->
-                        val target =
-                            minimapScrollTarget(offset.y, size.height.toFloat(), scrollState)
-                        scope.launch { scrollState.animateScrollTo(target) }
-                    }
-                }.pointerInput(layoutResult) {
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        val target =
-                            minimapScrollTarget(
-                                change.position.y,
-                                size.height.toFloat(),
-                                scrollState,
-                            )
-                        scope.launch { scrollState.scrollTo(target) }
+                    // Tap et drag dans un seul détecteur : deux `pointerInput`
+                    // séparés se disputent la consommation du geste et le drag
+                    // s'interrompt au moindre appui.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var dragged = false
+                        var lastY = down.position.y
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            lastY = change.position.y
+                            if (!dragged && abs(lastY - down.position.y) > viewConfiguration.touchSlop) {
+                                dragged = true
+                            }
+                            if (dragged) {
+                                change.consume()
+                                val target = minimapScrollTarget(lastY, size.height.toFloat(), scrollState)
+                                if (target != scrollState.value) scope.launch { scrollState.scrollTo(target) }
+                            }
+                        }
+                        if (!dragged) {
+                            val target = minimapScrollTarget(lastY, size.height.toFloat(), scrollState)
+                            scope.launch { scrollState.animateScrollTo(target) }
+                        }
                     }
                 },
     ) {
@@ -142,8 +171,8 @@ fun EditorMinimap(
             strokeWidth = separatorPx,
         )
 
-        val field = fieldCoordinates
-        val root = rootCoordinates
+        val field = fieldCoordinates?.takeIf { it.isAttached }
+        val root = rootCoordinates?.takeIf { it.isAttached }
         if (field == null || root == null || ticks.isEmpty()) return@Canvas
         val contentHeight = (scrollState.maxValue + scrollState.viewportSize).toFloat()
         if (contentHeight <= 0f) return@Canvas
@@ -152,17 +181,33 @@ fun EditorMinimap(
         // à la hauteur de la colonne — traits et réticule restent donc cohérents.
         val scrollPx = scrollState.value.toFloat()
         val scale = size.height / contentHeight
-        val fieldTop = field.localPositionOf(root, Offset.Zero).y + scrollPx
+        val fieldTop =
+            runCatching { field.localPositionOf(root, Offset.Zero).y }.getOrNull()
+                ?: return@Canvas
+        val contentTop = fieldTop + scrollPx
         val tickWidth = (size.width - 2 * tickInsetPx).coerceAtLeast(1f)
+        // Hauteur du trait = pas de ligne dans la minimap, plafonnée à 2dp :
+        // au-delà, les traits se chevauchent et forment un bloc plein.
+        val barHeight =
+            if (lineHeightPx > 0f) {
+                (scale * lineHeightPx * 0.8f).coerceIn(1f, tickHeightPx)
+            } else {
+                tickHeightPx
+            }
+        val step = max(1, ceil(ticks.size * MIN_TICK_GAP_PX / size.height).toInt())
 
-        for (tick in ticks) {
-            val top = (fieldTop + tick.top) * scale
-            if (top < -tickHeightPx || top > size.height) continue
-            drawRect(
-                color = tick.color,
-                topLeft = Offset(x = tickInsetPx, y = top),
-                size = Size(width = tickWidth, height = tickHeightPx),
-            )
+        var index = 0
+        while (index < ticks.size) {
+            val tick = ticks[index]
+            val top = (contentTop + tick.top) * scale
+            if (top >= -barHeight && top <= size.height) {
+                drawRect(
+                    color = tick.color,
+                    topLeft = Offset(x = tickInsetPx, y = top),
+                    size = Size(width = (tickWidth * tick.widthFraction).coerceAtLeast(1f), height = barHeight),
+                )
+            }
+            index += step
         }
 
         val viewportTop = scrollPx * scale
@@ -186,9 +231,13 @@ fun EditorMinimap(
 }
 
 /**
- * Couleur par ligne échantillonnée, tirée des styles du texte déjà mis en page.
+ * Couleur et largeur par ligne échantillonnée, tirées des styles du texte déjà
+ * mis en page.
  *
- * Passages bornés : les styles ne existent que si le highlighter a travaillé
+ * Les lignes vides sont ignorées : leur trait pleine largeur transformait la
+ * minimap en barre uniforme dès qu'un document séparait ses paragraphes.
+ *
+ * Passages bornés : les styles n'existent que si le highlighter a travaillé
  * (texte ≤ [MAX_HIGHLIGHTED_LENGTH] caractères), donc le tableau de couleurs
  * reste ≤ ~50 000 entrées. Les styles sans couleur explicite (gras, fond de
  * recherche/diagnostic) sont ignorés et laissent la couleur par défaut.
@@ -222,14 +271,59 @@ private fun minimapTicks(
         }
     }
 
-    val stride = maxOf(1, total / MAX_TICKS)
-    val ticks = ArrayList<MinimapTick>((total + stride - 1) / stride)
+    val lines =
+        (0 until total).map { line ->
+            val start = runCatching { result.getLineStart(line) }.getOrNull() ?: 0
+            val end = runCatching { result.getLineEnd(line, visibleEnd = false) }.getOrNull() ?: start
+            styled.text.substring(start.coerceIn(0, styled.length), end.coerceIn(start, styled.length))
+        }
+    return minimapBars(lines).map { bar ->
+        MinimapTick(
+            top = result.getLineTop(bar.line),
+            widthFraction = bar.widthFraction,
+            color = lineColors?.get(bar.line) ?: defaultColor,
+        )
+    }
+}
+
+/** Trait à dessiner : index de la ligne source + largeur relative (0..1). */
+internal data class MinimapBar(
+    val line: Int,
+    val widthFraction: Float,
+)
+
+/**
+ * Traits de la minimap, calculés sur le texte ligne par ligne :
+ * - les lignes vides (ou blanches) sont ignorées — leur trait pleine largeur
+ *   transformait la minimap en barre uniforme dès qu'un document séparait ses
+ *   paragraphes ;
+ * - la largeur suit la longueur de la ligne, plafonnée à
+ *   [BAR_FULL_WIDTH_CHARS] caractères et plancher [MIN_BAR_FRACTION] ;
+ * - au-delà de [MAX_TICKS] lignes, un échantillonnage régulier garde la carte
+ *   lisible sans parcourir tout le document à chaque dessin.
+ */
+internal fun minimapBars(
+    lines: List<String>,
+    maxBars: Int = MAX_TICKS,
+): List<MinimapBar> {
+    if (lines.isEmpty()) return emptyList()
+    val stride = max(1, lines.size / maxBars)
+    val bars = ArrayList<MinimapBar>((lines.size + stride - 1) / stride)
     var line = 0
-    while (line < total) {
-        ticks.add(MinimapTick(result.getLineTop(line), lineColors?.get(line) ?: defaultColor))
+    while (line < lines.size) {
+        val content = lines[line].trim()
+        if (content.isNotEmpty()) {
+            bars.add(
+                MinimapBar(
+                    line = line,
+                    widthFraction =
+                        (content.length / BAR_FULL_WIDTH_CHARS).coerceIn(MIN_BAR_FRACTION, 1f),
+                ),
+            )
+        }
         line += stride
     }
-    return ticks
+    return bars
 }
 
 /**

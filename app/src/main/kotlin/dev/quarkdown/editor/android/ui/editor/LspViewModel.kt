@@ -443,10 +443,32 @@ class LspViewModel(
         return serverSymbols.ifEmpty { DocumentNavigator.symbols(text) }
     }
 
+    /**
+     * Lance [block] hors du thread principal : une exception inattendue devient
+     * une notice (et une trace), jamais un crash de l'application — la
+     * navigation LSP manipule des données de serveur et de mise en page.
+     */
+    private fun launchGuarded(
+        failureMessage: Int,
+        block: suspend CoroutineScope.() -> Unit,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                block()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                if (error is VirtualMachineError) throw error
+                Logger.w(TAG, application.getString(failureMessage), error)
+                _notice.value = application.getString(failureMessage)
+            }
+        }
+    }
+
     /** Bouton « Définition » : une cible → navigation directe, plusieurs → choix. */
     fun requestDefinition(value: TextFieldValue) {
         latestValue = value
-        viewModelScope.launch(Dispatchers.IO) {
+        launchGuarded(R.string.lsp_definition_failed) {
             _definitionChoices.value = null
             val position = QdLanguageService.positionAt(value.text, value.selection.end)
             val locations = goToDefinition(position)
@@ -482,8 +504,8 @@ class LspViewModel(
     /** Sélection dans la popup de choix de définition : navigation directe. */
     fun selectDefinition(choice: DefinitionChoice) {
         _definitionChoices.value = null
-        viewModelScope.launch(Dispatchers.IO) {
-            val text = resolveText() ?: return@launch
+        launchGuarded(R.string.lsp_definition_failed) {
+            val text = resolveText() ?: return@launchGuarded
             navigateTo(text, choice.location)
         }
     }
@@ -494,8 +516,8 @@ class LspViewModel(
 
     /** Bouton « Symboles » : charge les symboles puis rend la popup visible. */
     fun requestSymbols() {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (resolveText() == null) return@launch
+        launchGuarded(R.string.lsp_symbols_failed) {
+            if (resolveText() == null) return@launchGuarded
             _symbols.value = documentSymbols()
             _symbolsVisible.value = true
         }

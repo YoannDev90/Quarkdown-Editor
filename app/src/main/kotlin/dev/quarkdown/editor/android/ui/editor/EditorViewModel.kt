@@ -288,7 +288,12 @@ class EditorViewModel(
     }
 
     fun onValueChange(newValue: TextFieldValue) {
+        val previous = _value.value
         _value.value = newValue
+        // Déplacer le curseur ou la sélection ne modifie pas le document :
+        // sans ce garde-fou, la navigation LSP (définition, symbole) salirait
+        // l'onglet et déclencherait un brouillon de session.
+        if (newValue.text == previous.text) return
         _isSaved.value = false
         val tab = activeTab()
         if (tab != null && tab.isSaved) {

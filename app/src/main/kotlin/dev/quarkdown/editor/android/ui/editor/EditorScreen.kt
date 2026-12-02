@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,6 +88,7 @@ import dev.quarkdown.editor.editor.lineCount
 import dev.quarkdown.editor.editor.lineStartOffset
 import dev.quarkdown.editor.editor.singleInsertion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -113,6 +115,7 @@ fun EditorScreen(
     val undoRedo = remember { UndoRedoManager() }
     val canUndo by undoRedo.canUndo.collectAsStateWithLifecycle()
     val canRedo by undoRedo.canRedo.collectAsStateWithLifecycle()
+    val navigationScope = rememberCoroutineScope()
     val searchController = remember { SearchController() }
     val searchState by searchController.state.collectAsStateWithLifecycle()
     var searchOpen by remember { mutableStateOf(false) }
@@ -347,8 +350,10 @@ fun EditorScreen(
         val rect =
             runCatching { result.getCursorRect(offset.coerceIn(0, value.text.length)) }.getOrNull()
                 ?: return@LaunchedEffect
-        val fieldTopInContent = field.localPositionOf(root, Offset.Zero).y + scrollState.value
-        val lineTop = fieldTopInContent + rect.top
+        val fieldTopInContent =
+            runCatching { field.localPositionOf(root, Offset.Zero).y }.getOrNull()
+                ?: return@LaunchedEffect
+        val lineTop = fieldTopInContent + scrollState.value + rect.top
         val lineBottom = lineTop + rect.height
         val margin = with(density) { 64.dp.toPx() }
         val viewport = scrollState.viewportSize.toFloat()
@@ -369,9 +374,9 @@ fun EditorScreen(
         val offset = pendingJumpOffset ?: return@LaunchedEffect
         val margin = with(density) { 96.dp.toPx() }
         scrollState.scrollToTextOffset(
-            layoutResult = layoutResult,
-            fieldCoordinates = fieldCoordinates,
-            rootCoordinates = rootCoordinates,
+            layoutResult = { layoutResult },
+            fieldCoordinates = { fieldCoordinates },
+            rootCoordinates = { rootCoordinates },
             cursorOffset = offset,
             marginPx = margin,
         )
@@ -450,10 +455,11 @@ fun EditorScreen(
         run {
             val root = rootCoordinates
             val field = fieldCoordinates
-            if (root == null || field == null) {
+            if (root == null || field == null || !root.isAttached || !field.isAttached) {
                 Offset.Zero
             } else {
-                val origin = field.localPositionOf(root, Offset.Zero)
+                val origin =
+                    runCatching { field.localPositionOf(root, Offset.Zero) }.getOrNull() ?: Offset.Zero
                 val cursorRect =
                     layoutResult?.let { result ->
                         runCatching { result.getCursorRect(cursorOffset.coerceIn(0, value.text.length)) }.getOrNull()
@@ -475,15 +481,22 @@ fun EditorScreen(
     LaunchedEffect(lspNavigation) {
         val navigation = lspNavigation ?: return@LaunchedEffect
         commit(navigation)
+        // Vidé tout de suite pour qu'un second appui sur le même symbole
+        // redéclenche l'effet ; le défilement part hors de cet effet car la clé
+        // passerait à null et l'annulerait à sa première suspension.
         lspViewModel.clearNavigation()
         val margin = with(density) { 96.dp.toPx() }
-        scrollState.scrollToTextOffset(
-            layoutResult = layoutResult,
-            fieldCoordinates = fieldCoordinates,
-            rootCoordinates = rootCoordinates,
-            cursorOffset = navigation.selection.end,
-            marginPx = margin,
-        )
+        navigationScope.launch {
+            // Accesseurs : les coordonnées capturées ici seraient détachées
+            // dès la remesure du champ provoquée par `commit`.
+            scrollState.scrollToTextOffset(
+                layoutResult = { layoutResult },
+                fieldCoordinates = { fieldCoordinates },
+                rootCoordinates = { rootCoordinates },
+                cursorOffset = navigation.selection.end,
+                marginPx = margin,
+            )
+        }
     }
 
     Scaffold(
