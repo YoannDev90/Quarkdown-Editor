@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import dev.quarkdown.editor.android.diagnostics.CrashReporter
 import dev.quarkdown.editor.android.ui.QuarkdownApp
 import dev.quarkdown.editor.android.ui.theme.QuarkdownTheme
 import dev.quarkdown.editor.document.DocumentIntentBus
@@ -13,6 +14,7 @@ import dev.quarkdown.editor.document.DocumentIntentBus
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReporter.install(this)
         enableEdgeToEdge()
         // Traiter l'intent uniquement à la première création (pas à la rotation)
         // pour éviter de recharger le document et d'écraser les modifications.

@@ -64,6 +64,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.quarkdown.editor.android.R
+import dev.quarkdown.editor.android.ui.diagnostics.CrashReportDialog
 import dev.quarkdown.editor.android.preview.PreviewScreen
 import dev.quarkdown.editor.android.preview.PreviewScrollMemory
 import dev.quarkdown.editor.android.preview.PreviewViewModel
@@ -89,6 +90,7 @@ import dev.quarkdown.editor.editor.headingSectionAt
  */
 @Composable
 fun QuarkdownApp() {
+    CrashReportDialog()
     val editorViewModel: EditorViewModel = viewModel()
     val previewViewModel: PreviewViewModel = viewModel()
 

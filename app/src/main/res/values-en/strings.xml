@@ -225,4 +225,9 @@
     <string name="palette_tree">File tree</string>
     <string name="palette_search_files">Search in files</string>
     <string name="palette_close_tab">Close tab</string>
+    <string name="crash_report_title">Crash report</string>
+    <string name="crash_report_hint">Copy this report and send it so the crash can be fixed.</string>
+    <string name="crash_report_copy">Copy</string>
+    <string name="crash_report_close">Close</string>
+    <string name="crash_report_copied">Report copied</string>
 </resources>

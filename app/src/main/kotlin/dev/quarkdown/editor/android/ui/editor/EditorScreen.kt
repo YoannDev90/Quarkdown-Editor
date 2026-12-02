@@ -72,6 +72,7 @@ import dev.quarkdown.editor.android.ui.theme.LocalEditorFontFamily
 import dev.quarkdown.editor.android.ui.theme.LocalEditorFontSize
 import dev.quarkdown.editor.android.ui.theme.LocalEditorMinimap
 import dev.quarkdown.editor.android.ui.theme.LocalEditorWordWrap
+import dev.quarkdown.editor.android.diagnostics.CrashReporter
 import dev.quarkdown.editor.diff.diffLines
 import dev.quarkdown.editor.document.applyEditorConfig
 import dev.quarkdown.editor.editor.CodeFolding
@@ -87,6 +88,7 @@ import dev.quarkdown.editor.editor.editorTabShortcut
 import dev.quarkdown.editor.editor.lineCount
 import dev.quarkdown.editor.editor.lineStartOffset
 import dev.quarkdown.editor.editor.singleInsertion
+import dev.quarkdown.editor.platform.Logger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -480,22 +482,34 @@ fun EditorScreen(
     // curseur à l'écran — le champ multiligne ne scrolle pas lui-même.
     LaunchedEffect(lspNavigation) {
         val navigation = lspNavigation ?: return@LaunchedEffect
-        commit(navigation)
+        Logger.d("Navigation", "apply offset=${navigation.selection.end}")
+        try {
+            commit(navigation)
+        } catch (error: Throwable) {
+            CrashReporter.record(error, "navigation.commit")
+            lspViewModel.clearNavigation()
+            return@LaunchedEffect
+        }
         // Vidé tout de suite pour qu'un second appui sur le même symbole
         // redéclenche l'effet ; le défilement part hors de cet effet car la clé
         // passerait à null et l'annulerait à sa première suspension.
         lspViewModel.clearNavigation()
         val margin = with(density) { 96.dp.toPx() }
         navigationScope.launch {
-            // Accesseurs : les coordonnées capturées ici seraient détachées
-            // dès la remesure du champ provoquée par `commit`.
-            scrollState.scrollToTextOffset(
-                layoutResult = { layoutResult },
-                fieldCoordinates = { fieldCoordinates },
-                rootCoordinates = { rootCoordinates },
-                cursorOffset = navigation.selection.end,
-                marginPx = margin,
-            )
+            try {
+                // Accesseurs : les coordonnées capturées ici seraient détachées
+                // dès la remesure du champ provoquée par `commit`.
+                scrollState.scrollToTextOffset(
+                    layoutResult = { layoutResult },
+                    fieldCoordinates = { fieldCoordinates },
+                    rootCoordinates = { rootCoordinates },
+                    cursorOffset = navigation.selection.end,
+                    marginPx = margin,
+                )
+                Logger.d("Navigation", "scroll done value=${scrollState.value}")
+            } catch (error: Throwable) {
+                CrashReporter.record(error, "navigation.scroll")
+            }
         }
     }
 

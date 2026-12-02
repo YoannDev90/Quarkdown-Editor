@@ -7,6 +7,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.quarkdown.editor.android.R
+import dev.quarkdown.editor.android.diagnostics.CrashReporter
 import dev.quarkdown.editor.android.document.DocumentRepository
 import dev.quarkdown.editor.android.lsp.DocInstaller
 import dev.quarkdown.editor.android.lsp.DocumentNavigator
@@ -460,6 +461,7 @@ class LspViewModel(
             } catch (error: Throwable) {
                 if (error is VirtualMachineError) throw error
                 Logger.w(TAG, application.getString(failureMessage), error)
+                CrashReporter.record(error, "launchGuarded")
                 _notice.value = application.getString(failureMessage)
             }
         }
@@ -468,16 +470,20 @@ class LspViewModel(
     /** Bouton « Définition » : une cible → navigation directe, plusieurs → choix. */
     fun requestDefinition(value: TextFieldValue) {
         latestValue = value
+        Logger.d(TAG, "definition request at ${value.selection.end}")
         launchGuarded(R.string.lsp_definition_failed) {
             _definitionChoices.value = null
             val position = QdLanguageService.positionAt(value.text, value.selection.end)
             val locations = goToDefinition(position)
+            Logger.d(TAG, "definition locations=${locations.size}")
             when (locations.size) {
                 0 -> handleNoDefinition(value, position)
                 1 -> navigateTo(value.text, locations.first())
-                else ->
+                else -> {
+                    Logger.d(TAG, "definition choices=${locations.size}")
                     _definitionChoices.value =
                         locations.map { DefinitionChoice(definitionLabel(value.text, it), it) }
+                }
             }
         }
     }

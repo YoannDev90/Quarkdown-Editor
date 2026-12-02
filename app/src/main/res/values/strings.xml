@@ -225,4 +225,9 @@
     <string name="palette_tree">Explorateur de fichiers</string>
     <string name="palette_search_files">Rechercher dans les fichiers</string>
     <string name="palette_close_tab">Fermer l\'onglet</string>
+    <string name="crash_report_title">Rapport de plantage</string>
+    <string name="crash_report_hint">Copie ce rapport et envoie-le : il permet de corriger le plantage.</string>
+    <string name="crash_report_copy">Copier</string>
+    <string name="crash_report_close">Fermer</string>
+    <string name="crash_report_copied">Rapport copié</string>
 </resources>
